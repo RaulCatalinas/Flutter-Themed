@@ -55,6 +55,27 @@ void main() async {
 }
 
 // ============================================================================
+// OS THEME FOLLOWING (Optional)
+// ============================================================================
+//
+// Call followOsTheme() anywhere after initialization to automatically switch
+// between 'light' and 'dark' when the OS brightness changes.
+// The optional onThemeChanged callback fires after each automatic switch.
+//
+// Themed.followOsTheme(
+//   onThemeChanged: (themeName) {
+//     // e.g. persist the new theme name to SharedPreferences
+//     print('OS switched theme to: $themeName');
+//   },
+// );
+//
+// Stop reacting to OS changes at any time:
+// Themed.stopFollowingOsTheme();
+//
+// Check if Themed is currently following the OS:
+// print(Themed.isFollowingOsTheme); // true / false
+
+// ============================================================================
 // STANDARD USAGE — ThemedApp (drop-in for MaterialApp)
 // ============================================================================
 
@@ -66,6 +87,11 @@ class MyApp extends StatelessWidget {
     return ThemedApp(
       title: 'Theme Manager Demo',
       home: const HomePage(),
+      // Optional: override the active theme's color scheme
+      // colorScheme: ColorScheme.light(
+      //   primary: Color(0xFF00E676),
+      //   secondary: Color(0xFF69F0AE),
+      // ),
     );
   }
 }
@@ -94,6 +120,11 @@ class MyApp extends StatelessWidget {
 //     return ThemedApp.router(
 //       title: 'Theme Manager Demo',
 //       routerConfig: _router,
+//       // Optional: override the active theme's color scheme
+//       // colorScheme: ColorScheme.dark(
+//       //   primary: Color(0xFF00E676),
+//       //   secondary: Color(0xFF69F0AE),
+//       // ),
 //     );
 //   }
 // }
@@ -119,6 +150,37 @@ class HomePage extends StatelessWidget {
             ),
             tooltip: 'Toggle light/dark theme',
             onPressed: () => Themed.toggleTheme(),
+          ),
+          IconButton(
+            icon: const Icon(Icons.wb_sunny),
+            tooltip: 'Switch to light theme',
+            onPressed: () => Themed.setDefaultLightTheme(),
+          ),
+          IconButton(
+            icon: const Icon(Icons.nightlight_round),
+            tooltip: 'Switch to dark theme',
+            onPressed: () => Themed.setDefaultDarkTheme(),
+          ),
+          IconButton(
+            icon: Icon(
+              Themed.isFollowingOsTheme
+                  ? Icons.brightness_auto
+                  : Icons.brightness_medium,
+            ),
+            tooltip: Themed.isFollowingOsTheme
+                ? 'Stop following OS theme'
+                : 'Follow OS theme',
+            onPressed: () {
+              if (Themed.isFollowingOsTheme) {
+                Themed.stopFollowingOsTheme();
+              } else {
+                Themed.followOsTheme(
+                  onThemeChanged: (themeName) {
+                    print('OS switched theme to: $themeName');
+                  },
+                );
+              }
+            },
           ),
         ],
       ),
@@ -160,6 +222,10 @@ class HomePage extends StatelessWidget {
                   _ThemeStateRow(
                     label: 'isCustomTheme',
                     value: Themed.isCustomTheme,
+                  ),
+                  _ThemeStateRow(
+                    label: 'isFollowingOsTheme',
+                    value: Themed.isFollowingOsTheme,
                   ),
                   if (Themed.isCustomTheme)
                     _ThemeStateRow(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart'
     show
         BuildContext,
+        ColorScheme,
         Locale,
         LocalizationsDelegate,
         MaterialApp,
@@ -54,6 +55,25 @@ class ThemedApp extends StatelessWidget {
   ///
   /// This overrides the font family from the active theme.
   final String? fontFamily;
+
+  /// Optional color scheme to apply on top of the active theme.
+  ///
+  /// When provided, overrides the color scheme from the active [Themed] theme
+  /// while keeping all other theme properties intact. Useful for customizing
+  /// brand colors without creating a full custom theme via [Themed.createTheme].
+  ///
+  /// Example:
+  /// ```dart
+  /// ThemedApp.router(
+  ///   title: 'My App',
+  ///   routerConfig: myRouter,
+  ///   colorScheme: ColorScheme.dark(
+  ///     primary: Color(0xFF00E676),
+  ///     secondary: Color(0xFF69F0AE),
+  ///   ),
+  /// )
+  /// ```
+  final ColorScheme? colorScheme;
 
   /// The locale for this app.
   final Locale? locale;
@@ -135,6 +155,7 @@ class ThemedApp extends StatelessWidget {
     super.key,
     required this.title,
     this.fontFamily,
+    this.colorScheme,
     this.home,
     this.routes,
     this.initialRoute,
@@ -174,6 +195,7 @@ class ThemedApp extends StatelessWidget {
     super.key,
     required this.title,
     this.fontFamily,
+    this.colorScheme,
     this.routerConfig,
     this.routeInformationParser,
     this.routerDelegate,
@@ -203,6 +225,7 @@ class ThemedApp extends StatelessWidget {
       builder: (context, theme, _) {
         final resolvedTheme = theme.copyWith(
           textTheme: theme.textTheme.apply(fontFamily: fontFamily),
+          colorScheme: colorScheme,
         );
 
         if (_isRouter) {

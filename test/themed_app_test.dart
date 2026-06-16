@@ -1,5 +1,13 @@
 import 'package:flutter/material.dart'
-    show Brightness, Builder, Colors, MaterialApp, Scaffold, Text, Theme;
+    show
+        Brightness,
+        Builder,
+        Colors,
+        ColorScheme,
+        MaterialApp,
+        Scaffold,
+        Text,
+        Theme;
 import 'package:flutter_test/flutter_test.dart'
     show
         WidgetTester,
@@ -212,6 +220,95 @@ void main() {
 
         final context = tester.element(find.text('Content'));
         expect(Theme.of(context).brightness, Brightness.dark);
+      },
+    );
+
+    testWidgets(
+      'should apply colorScheme override on top of active theme',
+      (WidgetTester tester) async {
+        Themed.setTheme('light');
+
+        await tester.pumpWidget(
+          ThemedApp.router(
+            title: 'Test App',
+            routerConfig: _buildRouter(),
+            colorScheme: const ColorScheme.light(
+              primary: Colors.purple,
+              secondary: Colors.amber,
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final context = tester.element(find.text('Home'));
+        expect(Theme.of(context).colorScheme.primary, Colors.purple);
+        expect(Theme.of(context).colorScheme.secondary, Colors.amber);
+      },
+    );
+
+    testWidgets(
+      'colorScheme override should not affect other theme properties',
+      (WidgetTester tester) async {
+        Themed.setTheme('light');
+
+        await tester.pumpWidget(
+          ThemedApp.router(
+            title: 'Test App',
+            routerConfig: _buildRouter(),
+            colorScheme: const ColorScheme.light(primary: Colors.purple),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final context = tester.element(find.text('Home'));
+        expect(Theme.of(context).brightness, Brightness.light);
+      },
+    );
+
+    testWidgets(
+      'colorScheme override should work with standard ThemedApp constructor',
+      (WidgetTester tester) async {
+        Themed.setTheme('light');
+
+        await tester.pumpWidget(
+          ThemedApp(
+            title: 'Test App',
+            home: const Scaffold(body: Text('Home')),
+            colorScheme: const ColorScheme.light(primary: Colors.teal),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final context = tester.element(find.text('Home'));
+        expect(Theme.of(context).colorScheme.primary, Colors.teal);
+      },
+    );
+
+    testWidgets(
+      'null colorScheme should not override active theme colors',
+      (WidgetTester tester) async {
+        Themed.createTheme(
+          name: 'green_theme',
+          primaryColor: Colors.green,
+          secondaryColor: Colors.greenAccent,
+          brightness: Brightness.light,
+        );
+        Themed.setTheme('green_theme');
+
+        await tester.pumpWidget(
+          ThemedApp.router(
+            title: 'Test App',
+            routerConfig: _buildRouter(),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        final context = tester.element(find.text('Home'));
+        expect(Theme.of(context).colorScheme.primary, Colors.green);
       },
     );
   });

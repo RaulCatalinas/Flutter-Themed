@@ -26,6 +26,7 @@ import 'package:flutter/material.dart'
         TextTheme,
         ThemeData,
         ValueNotifier;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 
 /// Interface for implementing custom theme storage solutions.
 ///
@@ -117,6 +118,24 @@ class Themed {
   static bool get isCustomTheme =>
       _instance._currentThemeName != 'light' &&
       _instance._currentThemeName != 'dark';
+
+  /// Returns `true` if [followOsTheme] has been called and Themed is actively
+  /// reacting to OS brightness changes.
+  ///
+  /// Returns `false` after [stopFollowingOsTheme] is called.
+  ///
+  /// Example:
+  /// ```dart
+  /// Themed.followOsTheme();
+  /// print(Themed.isFollowingOsTheme); // true
+  ///
+  /// Themed.stopFollowingOsTheme();
+  /// print(Themed.isFollowingOsTheme); // false
+  /// ```
+  static bool get isFollowingOsTheme =>
+      SchedulerBinding
+          .instance.platformDispatcher.onPlatformBrightnessChanged !=
+      null;
 
   /// Returns `true` if the custom theme with the given [name] is currently active.
   ///
@@ -231,6 +250,83 @@ class Themed {
   /// Removes all custom themes, keeping only 'light' and 'dark'.
   static void clearCustomThemes() {
     _instance._themes.removeWhere((key, _) => key != 'light' && key != 'dark');
+  }
+
+  /// Switches to the built-in dark theme.
+  ///
+  /// Equivalent to calling `Themed.setTheme('dark')`.
+  static void setDefaultDarkTheme() => setTheme('dark');
+
+  /// Switches to the built-in light theme.
+  ///
+  /// Equivalent to calling `Themed.setTheme('light')`.
+  static void setDefaultLightTheme() => setTheme('light');
+
+  /// Switches to the built-in theme that matches the current OS brightness.
+  ///
+  /// Reads the platform brightness once and applies either 'light' or 'dark'.
+  /// This is a one-shot call — it does not react to future OS brightness changes.
+  /// Use [followOsTheme] instead for reactive behaviour.
+  ///
+  /// Example:
+  /// ```dart
+  /// Themed.setOsTheme(); // applies 'dark' if the OS is in dark mode
+  /// ```
+  static void setOsTheme() {
+    final isDarkMode =
+        SchedulerBinding.instance.platformDispatcher.platformBrightness ==
+            Brightness.dark;
+
+    setTheme(isDarkMode ? 'dark' : 'light');
+  }
+
+  /// Starts reacting to OS brightness changes and switches between 'light'
+  /// and 'dark' automatically whenever the system theme changes.
+  ///
+  /// Applies the current OS theme immediately on call. If [onThemeChanged] is
+  /// provided, it is invoked after each automatic switch with the name of the
+  /// newly active theme — useful for persisting the change or updating
+  /// application state.
+  ///
+  /// Call [stopFollowingOsTheme] to stop listening. Check [isFollowingOsTheme]
+  /// to know whether Themed is currently reacting to OS changes.
+  ///
+  /// **Note:** Only one listener can be active at a time. Calling [followOsTheme]
+  /// again replaces the previous listener, including its [onThemeChanged] callback.
+  ///
+  /// Example:
+  /// ```dart
+  /// Themed.followOsTheme(
+  ///   onThemeChanged: (themeName) {
+  ///     prefs.setString('theme', themeName);
+  ///   },
+  /// );
+  /// ```
+  static void followOsTheme({void Function(String themeName)? onThemeChanged}) {
+    setOsTheme();
+
+    SchedulerBinding.instance.platformDispatcher.onPlatformBrightnessChanged =
+        () {
+      setOsTheme();
+      onThemeChanged?.call(_instance._currentThemeName);
+    };
+  }
+
+  /// Stops reacting to OS brightness changes.
+  ///
+  /// After calling this, the theme remains unchanged until manually switched
+  /// via [setTheme], [toggleTheme], or [setOsTheme].
+  ///
+  /// Does nothing if [followOsTheme] was not previously called.
+  ///
+  /// Example:
+  /// ```dart
+  /// Themed.stopFollowingOsTheme();
+  /// Themed.setTheme('dark'); // user manually picks dark
+  /// ```
+  static void stopFollowingOsTheme() {
+    SchedulerBinding.instance.platformDispatcher.onPlatformBrightnessChanged =
+        null;
   }
 
   /// Creates a custom theme with the specified configuration.

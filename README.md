@@ -17,7 +17,7 @@ Add this to your package's `pubspec.yaml` file:
 
 ```yaml
 dependencies:
-  flutter_themed: ^1.2.0
+  flutter_themed: ^1.3.0
 ```
 
 Then run:

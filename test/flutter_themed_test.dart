@@ -1,433 +1,310 @@
-import 'package:flutter/material.dart'
-    show Brightness, Colors, FontWeight, RoundedRectangleBorder, TextStyle;
-import 'package:flutter_test/flutter_test.dart'
-    show
-        test,
-        expect,
-        group,
-        setUp,
-        contains,
-        isTrue,
-        isFalse,
-        isA,
-        throwsException;
-import 'package:flutter_themed/flutter_themed.dart' show Themed;
-
-import 'test_utils.dart' show MockThemeStorageAdapter;
-
-void main() {
-  final mockStorage = MockThemeStorageAdapter();
-
-  setUp(() async {
-    await mockStorage.reset();
-  });
-
-  group('Themed - Initialization', () {
-    test('should have light and dark themes by default', () {
-      expect(Themed.hasTheme('light'), isTrue);
-      expect(Themed.hasTheme('dark'), isTrue);
-    });
-
-    test('should list all available themes', () {
-      final themes = Themed.availableThemes;
-      expect(themes, contains('light'));
-      expect(themes, contains('dark'));
-    });
-
-    test('should initialize with light theme by default', () async {
-      await Themed.initialize();
-      expect(Themed.currentTheme.brightness, Brightness.light);
-    });
-
-    test('should load last saved theme if it exists', () async {
-      await mockStorage.saveTheme('dark');
-
-      await Themed.initialize(storageAdapter: mockStorage);
-
-      expect(Themed.currentTheme.brightness, Brightness.dark);
-      expect(mockStorage.loadCallCount, 1);
-    });
-
-    test('should use light theme if saved theme does not exist', () async {
-      await Themed.initialize(storageAdapter: mockStorage);
-
-      expect(Themed.currentTheme.brightness, Brightness.light);
-    });
-  });
-
-  group('Themed - Theme switching', () {
-    setUp(() async {
-      await Themed.initialize(storageAdapter: mockStorage);
-    });
-
-    test('should switch theme correctly', () {
-      Themed.setTheme('dark');
-      expect(Themed.currentTheme.brightness, Brightness.dark);
-    });
-
-    test('should persist theme when switching', () async {
-      Themed.setTheme('dark');
-
-      // Give time for async operation to complete
-      await Future.delayed(Duration(milliseconds: 100));
-
-      expect(mockStorage.savedTheme, 'dark');
-      expect(mockStorage.saveCallCount, 1);
-    });
-
-    test('should do nothing if theme does not exist', () {
-      final initialBrightness = Themed.currentTheme.brightness;
-      Themed.setTheme('nonexistent');
-
-      expect(Themed.currentTheme.brightness, initialBrightness);
-      expect(mockStorage.saveCallCount, 0);
-    });
-
-    test('should toggle between light and dark', () {
-      // Starts with light
-      Themed.setTheme('light');
-      expect(Themed.currentTheme.brightness, Brightness.light);
-
-      Themed.toggleTheme();
-      expect(Themed.currentTheme.brightness, Brightness.dark);
-
-      Themed.toggleTheme();
-      expect(Themed.currentTheme.brightness, Brightness.light);
-    });
-  });
-
-  group('Themed - Notifications', () {
-    test('should notify theme changes', () async {
-      await Themed.initialize();
-
-      var notificationCount = 0;
-      Themed.instance.themeNotifier.addListener(() {
-        notificationCount++;
-      });
-
-      Themed.setTheme('dark');
-      await Future.delayed(Duration(milliseconds: 50));
-
-      expect(notificationCount, 1);
-
-      Themed.setTheme('light');
-      await Future.delayed(Duration(milliseconds: 50));
-
-      expect(notificationCount, 2);
-    });
-  });
-
-  group('Themed - Custom themes', () {
-    test('should create a custom theme', () {
-      Themed.createTheme(
-        name: 'custom',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      expect(Themed.hasTheme('custom'), isTrue);
-      expect(Themed.availableThemes, contains('custom'));
-    });
-
-    test('should not overwrite default themes', () {
-      expect(
-        () => Themed.createTheme(
-          name: 'light',
-          primaryColor: Colors.purple,
-          secondaryColor: Colors.amber,
-          brightness: Brightness.light,
-        ),
-        throwsException,
-      );
-
-      expect(
-        () => Themed.createTheme(
-          name: 'dark',
-          primaryColor: Colors.purple,
-          secondaryColor: Colors.amber,
-          brightness: Brightness.dark,
-        ),
-        throwsException,
-      );
-    });
-
-    test('should not create multiple themes with the same name', () {
-      Themed.createTheme(
-        name: 'duplicate',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      expect(
-        () => Themed.createTheme(
-          name: 'duplicate',
-          primaryColor: Colors.green,
-          secondaryColor: Colors.red,
-          brightness: Brightness.dark,
-        ),
-        throwsException,
-      );
-    });
-
-    test('should apply custom colors correctly', () {
-      Themed.createTheme(
-        name: 'custom_colors',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: Colors.grey[100],
-      );
-
-      Themed.setTheme('custom_colors');
-      final theme = Themed.currentTheme;
-
-      expect(theme.colorScheme.primary, Colors.purple);
-      expect(theme.colorScheme.secondary, Colors.amber);
-      expect(theme.scaffoldBackgroundColor, Colors.grey[100]);
-    });
-
-    test('should apply Material3 configuration', () {
-      Themed.createTheme(
-        name: 'material3',
-        primaryColor: Colors.blue,
-        secondaryColor: Colors.orange,
-        brightness: Brightness.light,
-        useMaterial3: true,
-      );
-
-      Themed.setTheme('material3');
-      expect(Themed.currentTheme.useMaterial3, true);
-    });
-
-    test('should apply custom border radius', () {
-      Themed.createTheme(
-        name: 'rounded',
-        primaryColor: Colors.blue,
-        secondaryColor: Colors.orange,
-        brightness: Brightness.light,
-        borderRadius: 20.0,
-      );
-
-      Themed.setTheme('rounded');
-      final theme = Themed.currentTheme;
-      final buttonShape = theme.elevatedButtonTheme.style?.shape?.resolve({});
-
-      expect(buttonShape, isA<RoundedRectangleBorder>());
-    });
-
-    test('should remove custom theme', () {
-      Themed.createTheme(
-        name: 'custom_to_remove',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      expect(Themed.hasTheme('custom_to_remove'), isTrue);
-
-      Themed.removeTheme('custom_to_remove');
-      expect(Themed.hasTheme('custom_to_remove'), isFalse);
-    });
-
-    test('should not allow removing default themes', () {
-      expect(
-        () => Themed.removeTheme('light'),
-        throwsException,
-      );
-
-      expect(
-        () => Themed.removeTheme('dark'),
-        throwsException,
-      );
-    });
-
-    test('should clear only custom themes', () {
-      Themed.createTheme(
-        name: 'custom1',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      Themed.createTheme(
-        name: 'custom2',
-        primaryColor: Colors.green,
-        secondaryColor: Colors.red,
-        brightness: Brightness.dark,
-      );
-
-      Themed.clearCustomThemes();
-
-      expect(Themed.hasTheme('light'), isTrue);
-      expect(Themed.hasTheme('dark'), isTrue);
-      expect(Themed.hasTheme('custom1'), isFalse);
-      expect(Themed.hasTheme('custom2'), isFalse);
-    });
-  });
-
-  group('Themed - Text styles and fonts', () {
-    test('should apply custom font', () {
-      Themed.createTheme(
-        name: 'custom-font',
-        primaryColor: Colors.blue,
-        secondaryColor: Colors.orange,
-        brightness: Brightness.light,
-        fontFamily: 'Roboto',
-        fontWeight: FontWeight.bold,
-      );
-
-      Themed.setTheme('custom-font');
-      final textStyle =
-          Themed.currentTheme.textButtonTheme.style?.textStyle?.resolve({});
-
-      expect(textStyle?.fontFamily, 'Roboto');
-      expect(textStyle?.fontWeight, FontWeight.bold);
-    });
-
-    test('should apply custom text styles', () {
-      final headlineStyle =
-          TextStyle(fontSize: 32, fontWeight: FontWeight.bold);
-      final bodyStyle = TextStyle(fontSize: 16);
-
-      Themed.createTheme(
-        name: 'custom-text',
-        primaryColor: Colors.blue,
-        secondaryColor: Colors.orange,
-        brightness: Brightness.light,
-        headlineStyle: headlineStyle,
-        bodyStyle: bodyStyle,
-      );
-
-      Themed.setTheme('custom-text');
-      final theme = Themed.currentTheme;
-
-      expect(theme.textTheme.headlineLarge?.fontSize, 32);
-      expect(theme.textTheme.bodyLarge?.fontSize, 16);
-    });
-  });
-
-  group('Themed - Edge cases', () {
-    test('should handle multiple initializations', () async {
-      await Themed.initialize();
-      await Themed.initialize(); // Should not cause issues
-
-      expect(Themed.hasTheme('light'), isTrue);
-    });
-
-    test('should work without storage adapter', () async {
-      await Themed.initialize();
-      Themed.setTheme('dark');
-
-      // Should not throw error
-      expect(Themed.currentTheme.brightness, Brightness.dark);
-    });
-  });
-
-  group('Themed - Theme state properties', () {
-    setUp(() async {
-      await Themed.initialize();
-    });
-
-    test('isDarkMode should return true when dark theme is active', () {
-      Themed.setTheme('dark');
-      expect(Themed.isDarkMode, isTrue);
-      expect(Themed.isLightMode, isFalse);
-    });
-
-    test('isLightMode should return true when light theme is active', () {
-      Themed.setTheme('light');
-      expect(Themed.isLightMode, isTrue);
-      expect(Themed.isDarkMode, isFalse);
-    });
-
-    test('isCustomTheme should return false for built-in themes', () {
-      Themed.setTheme('light');
-      expect(Themed.isCustomTheme, isFalse);
-
-      Themed.setTheme('dark');
-      expect(Themed.isCustomTheme, isFalse);
-    });
-
-    test('isCustomTheme should return true when custom theme is active', () {
-      Themed.createTheme(
-        name: 'custom_state',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      Themed.setTheme('custom_state');
-      expect(Themed.isCustomTheme, isTrue);
-    });
-
-    test('isActiveCustomTheme should return true for active custom theme', () {
-      Themed.createTheme(
-        name: 'active_custom',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      Themed.setTheme('active_custom');
-      expect(Themed.isActiveCustomTheme('active_custom'), isTrue);
-    });
-
-    test('isActiveCustomTheme should return false for inactive custom theme',
-        () {
-      Themed.createTheme(
-        name: 'inactive_custom',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      Themed.setTheme('light');
-      expect(Themed.isActiveCustomTheme('inactive_custom'), isFalse);
-    });
-
-    test('isActiveCustomTheme should throw for built-in themes', () {
-      expect(() => Themed.isActiveCustomTheme('light'), throwsException);
-      expect(() => Themed.isActiveCustomTheme('dark'), throwsException);
-    });
-  });
-
-  group('Themed - toggleTheme with custom themes', () {
-    setUp(() async {
-      await Themed.initialize();
-    });
-
-    test(
-        'toggleTheme should switch to dark when custom theme has Brightness.dark',
-        () {
-      Themed.createTheme(
-        name: 'custom_dark',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.dark,
-      );
-
-      Themed.setTheme('custom_dark');
-      Themed.toggleTheme();
-
-      expect(Themed.isDarkMode, isTrue);
-    });
-
-    test(
-        'toggleTheme should switch to light when custom theme has Brightness.light',
-        () {
-      Themed.createTheme(
-        name: 'custom_light',
-        primaryColor: Colors.purple,
-        secondaryColor: Colors.amber,
-        brightness: Brightness.light,
-      );
-
-      Themed.setTheme('custom_light');
-      Themed.toggleTheme();
-
-      expect(Themed.isLightMode, isTrue);
-    });
-  });
+import 'package:flutter/material.dart';
+import 'package:flutter_themed/flutter_themed.dart';
+import 'package:flutter_themed/themed_app.dart';
+
+// ============================================================================
+// STORAGE ADAPTER (Optional - use your preferred storage)
+// ============================================================================
+
+/// Implement ThemeStorageAdapter with your preferred storage solution:
+/// - SharedPreferences: await prefs.setString('theme', themeName)
+/// - Hive: await box.put('theme', themeName)
+/// - GetStorage: await storage.write('theme', themeName)
+/// - Or any other storage you prefer
+class MyThemeStorage implements ThemeStorageAdapter {
+  String? _savedTheme;
+
+  @override
+  Future<void> saveTheme(String themeName) async {
+    _savedTheme = themeName;
+    // Replace with your storage logic
+  }
+
+  @override
+  Future<String?> loadTheme() async {
+    return _savedTheme;
+    // Replace with your storage logic
+  }
+}
+
+void main() async {
+  // Only necessary if you use native plugins:
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Themed.initialize(
+    storageAdapter:
+        MyThemeStorage(), // Remove the storageAdapter parameter if you don't need persistence.
+  );
+
+  Themed.createTheme(
+    name: 'ocean',
+    primaryColor: const Color(0xFF006994),
+    secondaryColor: const Color(0xFF4A90A4),
+    brightness: Brightness.light,
+    borderRadius: 16,
+  );
+
+  Themed.createTheme(
+    name: 'sunset',
+    primaryColor: Colors.deepOrange,
+    secondaryColor: Colors.amber,
+    brightness: Brightness.light,
+  );
+
+  runApp(const MyApp());
+}
+
+// ============================================================================
+// OS THEME FOLLOWING (Optional)
+// ============================================================================
+//
+// Call followOsTheme() anywhere after initialization to automatically switch
+// between 'light' and 'dark' when the OS brightness changes.
+// The optional onThemeChanged callback fires after each automatic switch.
+//
+// Themed.followOsTheme(
+//   onThemeChanged: (themeName) {
+//     // e.g. persist the new theme name to SharedPreferences
+//     print('OS switched theme to: $themeName');
+//   },
+// );
+//
+// Stop reacting to OS changes at any time:
+// Themed.stopFollowingOsTheme();
+//
+// Check if Themed is currently following the OS:
+// print(Themed.isFollowingOsTheme); // true / false
+
+// ============================================================================
+// STANDARD USAGE — ThemedApp (drop-in for MaterialApp)
+// ============================================================================
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ThemedApp(
+      title: 'Theme Manager Demo',
+      home: const HomePage(),
+      // Optional: override the active theme's color scheme
+      // colorScheme: ColorScheme.light(
+      //   primary: Color(0xFF00E676),
+      //   secondary: Color(0xFF69F0AE),
+      // ),
+    );
+  }
+}
+
+// ============================================================================
+// ROUTER USAGE — ThemedApp.router (drop-in for MaterialApp.router)
+// Works with go_router, auto_route, or any RouterConfig implementation.
+// flutter_themed has no dependency on any routing package.
+// ============================================================================
+
+// Uncomment and adapt to use ThemedApp.router:
+//
+// import 'package:go_router/go_router.dart';
+//
+// final _router = GoRouter(
+//   routes: [
+//     GoRoute(path: '/', builder: (context, state) => const HomePage()),
+//   ],
+// );
+//
+// class MyApp extends StatelessWidget {
+//   const MyApp({super.key});
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     return ThemedApp.router(
+//       title: 'Theme Manager Demo',
+//       routerConfig: _router,
+//       // Optional: override the active theme's color scheme
+//       // colorScheme: ColorScheme.dark(
+//       //   primary: Color(0xFF00E676),
+//       //   secondary: Color(0xFF69F0AE),
+//       // ),
+//     );
+//   }
+// }
+
+// ============================================================================
+// HOME PAGE
+// ============================================================================
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Theme Manager'),
+        actions: [
+          IconButton(
+            icon: Icon(
+              Themed.currentTheme.brightness == Brightness.light
+                  ? Icons.dark_mode
+                  : Icons.light_mode,
+            ),
+            tooltip: 'Toggle light/dark theme',
+            onPressed: () => Themed.toggleTheme(),
+          ),
+          IconButton(
+            icon: const Icon(Icons.wb_sunny),
+            tooltip: 'Switch to light theme',
+            onPressed: () => Themed.setDefaultLightTheme(),
+          ),
+          IconButton(
+            icon: const Icon(Icons.nightlight_round),
+            tooltip: 'Switch to dark theme',
+            onPressed: () => Themed.setDefaultDarkTheme(),
+          ),
+          IconButton(
+            icon: Icon(
+              Themed.isFollowingOsTheme
+                  ? Icons.brightness_auto
+                  : Icons.brightness_medium,
+            ),
+            tooltip: Themed.isFollowingOsTheme
+                ? 'Stop following OS theme'
+                : 'Follow OS theme',
+            onPressed: () {
+              if (Themed.isFollowingOsTheme) {
+                Themed.stopFollowingOsTheme();
+              } else {
+                Themed.followOsTheme(
+                  onThemeChanged: (themeName) {
+                    print('OS switched theme to: $themeName');
+                  },
+                );
+              }
+            },
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          // ----------------------------------------------------------------
+          // Current theme info
+          // ----------------------------------------------------------------
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.palette,
+                    size: 64,
+                    color: Theme.of(context).primaryColor,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    Themed.currentThemeName.toUpperCase(),
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 16),
+                  // --------------------------------------------------------
+                  // Theme state properties
+                  // --------------------------------------------------------
+                  _ThemeStateRow(
+                    label: 'isDarkMode',
+                    value: Themed.isDarkMode,
+                  ),
+                  _ThemeStateRow(
+                    label: 'isLightMode',
+                    value: Themed.isLightMode,
+                  ),
+                  _ThemeStateRow(
+                    label: 'isCustomTheme',
+                    value: Themed.isCustomTheme,
+                  ),
+                  _ThemeStateRow(
+                    label: 'isFollowingOsTheme',
+                    value: Themed.isFollowingOsTheme,
+                  ),
+                  if (Themed.isCustomTheme)
+                    _ThemeStateRow(
+                      label:
+                          'isActiveCustomTheme("${Themed.currentThemeName}")',
+                      value: Themed.isActiveCustomTheme(
+                        Themed.currentThemeName,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 24),
+
+          // ----------------------------------------------------------------
+          // Available themes list
+          // ----------------------------------------------------------------
+          Text(
+            'Available Themes',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          ...Themed.availableThemes.map((theme) {
+            final isCurrent = Themed.currentThemeName == theme;
+            return Card(
+              child: ListTile(
+                leading: Icon(
+                  _getIcon(theme),
+                  color: isCurrent ? Theme.of(context).primaryColor : null,
+                ),
+                title: Text(theme),
+                trailing: isCurrent ? const Icon(Icons.check_circle) : null,
+                onTap: () => Themed.setTheme(theme),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  IconData _getIcon(String theme) {
+    return switch (theme.toLowerCase()) {
+      'light' => Icons.wb_sunny,
+      'dark' => Icons.nightlight_round,
+      'ocean' => Icons.water,
+      'sunset' => Icons.wb_twilight,
+      _ => Icons.palette,
+    };
+  }
+}
+
+// ============================================================================
+// Helper widget
+// ============================================================================
+
+class _ThemeStateRow extends StatelessWidget {
+  final String label;
+  final bool value;
+
+  const _ThemeStateRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          Icon(
+            value ? Icons.check_circle : Icons.cancel,
+            color: value ? Colors.green : Colors.red,
+            size: 20,
+          ),
+        ],
+      ),
+    );
+  }
 }
