@@ -17,7 +17,8 @@ Add this to your package's `pubspec.yaml` file:
 
 ```yaml
 dependencies:
-  flutter_themed: ^1.3.0
+  flutter_themed: ^2.0.0
+  material_ui: ^1.12.0
 ```
 
 Then run:
@@ -31,7 +32,7 @@ flutter pub get
 The simplest possible implementation - just replace MaterialApp with ThemedApp:
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_themed/flutter_themed.dart';
 
 void main() {
@@ -71,7 +72,7 @@ That's it! Your app now supports light and dark themes with a single button.
 `ThemedApp.router` is a drop-in replacement for `MaterialApp.router`. It works with any `RouterConfig` implementation — go_router, auto_route, and others. `flutter_themed` has no dependency on any routing package.
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_themed/flutter_themed.dart';
 import 'package:go_router/go_router.dart';
 
@@ -146,7 +147,7 @@ void main() async {
 Create multiple themed experiences for your app:
 
 ```dart
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_themed/flutter_themed.dart';
 
 void main() async {
@@ -381,7 +382,7 @@ final primaryColor = Theme.of(context).primaryColor;
 
 ### How does persistence work?
 
-Flutter Theme Manager supports persistence only when you provide a `ThemeStorageAdapter`.
+Flutter Themed supports persistence only when you provide a `ThemeStorageAdapter`.
 
 **If a ThemeStorageAdapter is provided:**
 - The selected theme is saved whenever it changes
@@ -434,7 +435,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Support
 
-If you encounter any issues or have questions, please [open an issue](https://github.com/RaulCatalinas/Flutter-Theme-Manager/issues) on GitHub.
+If you encounter any issues or have questions, please [open an issue](https://github.com/RaulCatalinas/Flutter-Themed/issues) on GitHub.
 
 ## Changelog
 
