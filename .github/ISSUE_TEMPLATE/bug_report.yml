@@ -15,8 +15,8 @@ body:
     id: package-version
     attributes:
       label: flutter_themed version
-      description: The version in your `pubspec.lock` (e.g. 2.0.0).
-      placeholder: "2.0.0"
+      description: The version in your `pubspec.lock` (e.g. 1.3.0).
+      placeholder: "1.3.0"
     validations:
       required: true
 
