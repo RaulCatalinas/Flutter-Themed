@@ -1,49 +1,93 @@
+import 'dart:async' show FutureOr, unawaited;
+
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart'
     show
-        AppBarTheme,
         BorderRadius,
-        BorderSide,
         Brightness,
         CardThemeData,
         Color,
         ColorScheme,
-        Colors,
         ElevatedButton,
         ElevatedButtonThemeData,
-        FloatingActionButtonThemeData,
-        FontWeight,
-        IconThemeData,
-        InkRipple,
+        ErrorDescription,
+        FlutterError,
+        FlutterErrorDetails,
         InputDecorationTheme,
-        NoSplash,
         OutlineInputBorder,
         OutlinedButton,
         OutlinedButtonThemeData,
         RoundedRectangleBorder,
-        TextButton,
-        TextButtonThemeData,
-        TextStyle,
-        TextTheme,
         ThemeData,
-        ValueNotifier;
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+        ValueNotifier,
+        WidgetsBinding,
+        WidgetsBindingObserver;
 
-/// Interface for implementing custom theme storage solutions.
-///
-/// Implement this interface to persist theme preferences using your
-/// preferred storage mechanism (SharedPreferences, Hive, GetStorage, etc.).
-abstract class ThemeStorageAdapter {
-  /// Saves the selected theme name to persistent storage.
-  ///
-  /// Called automatically whenever the theme changes via [Themed.setTheme]
-  /// or [Themed.toggleTheme].
-  Future<void> saveTheme(String themeName);
+import 'theme_storage_adapter.dart' show ThemeStorageAdapter;
 
-  /// Loads the previously saved theme name from persistent storage.
-  ///
-  /// Called once during [Themed.initialize]. Return `null` if no
-  /// theme was previously saved.
-  Future<String?> loadTheme();
+class _ThemeBrightnessObserver extends WidgetsBindingObserver {
+  bool isObserving = false;
+  FutureOr<void> Function(String themeName)? onThemeChanged;
+  FutureOr<void> Function(Object error, StackTrace stackTrace)? onError;
+
+  @override
+  void didChangePlatformBrightness() {
+    unawaited(_handleBrightnessChange());
+  }
+
+  Future<void> _handleBrightnessChange() async {
+    try {
+      final themeName = Themed._getOsThemeName();
+
+      if (themeName == Themed.currentThemeName) return;
+      if (!Themed._applyTheme(themeName)) return;
+
+      try {
+        await Themed._persistTheme(themeName);
+      } catch (error, stackTrace) {
+        await _reportError(error, stackTrace);
+      }
+
+      try {
+        await onThemeChanged?.call(themeName);
+      } catch (error, stackTrace) {
+        await _reportError(error, stackTrace);
+      }
+    } catch (error, stackTrace) {
+      await _reportError(error, stackTrace);
+    }
+  }
+
+  Future<void> _reportError(Object error, StackTrace stackTrace) async {
+    final callback = onError;
+
+    if (callback == null) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stackTrace,
+          library: 'flutter_themed',
+        ),
+      );
+
+      return;
+    }
+
+    try {
+      await callback(error, stackTrace);
+    } catch (callbackError, callbackStackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: callbackError,
+          stack: callbackStackTrace,
+          library: 'flutter_themed',
+          context: ErrorDescription(
+            'An error occurred in the onError callback.',
+          ),
+        ),
+      );
+    }
+  }
 }
 
 /// Manages theme switching and persistence for Flutter applications.
@@ -51,14 +95,24 @@ abstract class ThemeStorageAdapter {
 /// Themed is a singleton that handles:
 /// - Built-in light and dark themes
 /// - Custom theme creation and management
-/// - Automatic theme persistence (when storage adapter is provided)
+/// - Optional theme persistence
 /// - Reactive theme updates via [ValueNotifier]
 class Themed {
   static final Themed _instance = Themed._internal();
+
   late ValueNotifier<ThemeData> themeNotifier;
+
   final Map<String, ThemeData> _themes = {};
+
   String _currentThemeName = 'light';
+
   ThemeStorageAdapter? _storageAdapter;
+
+  static final _brightnessObserver = _ThemeBrightnessObserver();
+
+  static Future<void>? _initialization;
+
+  static Future<void> _pendingPersistence = Future<void>.value();
 
   /// Returns the singleton instance of Themed.
   static Themed get instance => _instance;
@@ -71,88 +125,36 @@ class Themed {
 
   /// Returns a list of all available theme names.
   ///
-  /// Includes built-in themes ('light', 'dark') and any custom themes created with [createTheme].
+  /// Includes built-in themes ('light', 'dark') and custom themes.
   static List<String> get availableThemes => _instance._themes.keys.toList();
 
   /// Checks if a theme with the given [name] exists.
-  ///
-  /// Returns `true` if the theme exists, `false` otherwise.
   static bool hasTheme(String name) => _instance._themes.containsKey(name);
 
-  /// Returns `true` if the currently active theme is the built-in dark theme.
+  /// Returns `true` if the built-in dark theme is active.
   ///
-  /// This only returns `true` for the default 'dark' theme.
-  /// Custom themes with [Brightness.dark] will **not** be considered dark mode.
-  ///
-  /// Example:
-  /// ```dart
-  /// if (Themed.isDarkMode) {
-  ///   print('Dark theme is active');
-  /// }
-  /// ```
+  /// Custom themes with [Brightness.dark] are not considered the built-in
+  /// dark theme.
   static bool get isDarkMode => _instance._currentThemeName == 'dark';
 
-  /// Returns `true` if the currently active theme is the built-in light theme.
+  /// Returns `true` if the built-in light theme is active.
   ///
-  /// This only returns `true` for the default 'light' theme.
-  /// Custom themes with [Brightness.light] will **not** be considered light mode.
-  ///
-  /// Example:
-  /// ```dart
-  /// if (Themed.isLightMode) {
-  ///   print('Light theme is active');
-  /// }
-  /// ```
+  /// Custom themes with [Brightness.light] are not considered the built-in
+  /// light theme.
   static bool get isLightMode => _instance._currentThemeName == 'light';
 
-  /// Returns `true` if the currently active theme is a custom theme.
-  ///
-  /// A custom theme is any theme that is not the built-in 'light' or 'dark' theme.
-  ///
-  /// Example:
-  /// ```dart
-  /// if (Themed.isCustomTheme) {
-  ///   print('A custom theme is active: ${Themed.currentThemeName}');
-  /// }
-  /// ```
-  static bool get isCustomTheme =>
-      _instance._currentThemeName != 'light' &&
-      _instance._currentThemeName != 'dark';
+  /// Returns `true` if a custom theme is currently active.
+  static bool get isCustomTheme => !isLightMode && !isDarkMode;
 
-  /// Returns `true` if [followOsTheme] has been called and Themed is actively
-  /// reacting to OS brightness changes.
-  ///
-  /// Returns `false` after [stopFollowingOsTheme] is called.
-  ///
-  /// Example:
-  /// ```dart
-  /// Themed.followOsTheme();
-  /// print(Themed.isFollowingOsTheme); // true
-  ///
-  /// Themed.stopFollowingOsTheme();
-  /// print(Themed.isFollowingOsTheme); // false
-  /// ```
-  static bool get isFollowingOsTheme =>
-      SchedulerBinding
-          .instance.platformDispatcher.onPlatformBrightnessChanged !=
-      null;
+  /// Returns `true` if Themed is actively observing OS brightness changes.
+  static bool get isFollowingOsTheme => _brightnessObserver.isObserving;
 
-  /// Returns `true` if the custom theme with the given [name] is currently active.
+  /// Returns `true` if the custom theme with the given [name] is active.
   ///
-  /// Throws [Exception] if [name] is 'light' or 'dark' — use [isDarkMode] or
-  /// [isLightMode] instead for built-in themes.
-  ///
-  /// Example:
-  /// ```dart
-  /// if (Themed.isActiveCustomTheme('ocean')) {
-  ///   print('Ocean theme is active');
-  /// }
-  /// ```
+  /// Throws [ArgumentError] if [name] refers to a built-in theme.
   static bool isActiveCustomTheme(String name) {
-    if (name == 'light' || name == 'dark') {
-      throw Exception(
-        'Use isDarkMode or isLightMode for built-in themes',
-      );
+    if (_isBuiltInThemeName(name)) {
+      throw ArgumentError('Use isDarkMode or isLightMode for built-in themes.');
     }
 
     return _instance._currentThemeName == name;
@@ -163,27 +165,111 @@ class Themed {
   Themed._internal() {
     _themes['light'] = ThemeData.light();
     _themes['dark'] = ThemeData.dark();
+
     themeNotifier = ValueNotifier(_themes['light']!);
+  }
+
+  static bool _isBuiltInThemeName(String name) {
+    final normalizedName = name.toLowerCase();
+
+    return normalizedName == 'light' || normalizedName == 'dark';
+  }
+
+  static void _validateCustomThemeName(String name) {
+    if (name.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'Theme name cannot be empty.');
+    }
+
+    if (RegExp(r'\s').hasMatch(name)) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'Theme name cannot contain whitespace.',
+      );
+    }
+
+    if (_isBuiltInThemeName(name)) {
+      throw ArgumentError("Can't override default themes.");
+    }
+
+    if (hasTheme(name)) {
+      throw ArgumentError(
+        'Theme with name $name already exists, choose a different name.',
+      );
+    }
   }
 
   /// Initializes Themed with optional persistent storage.
   ///
-  /// Should be called before [runApp]. If [storageAdapter] is provided, loads the saved theme and persists future changes.
-  static Future<void> initialize({ThemeStorageAdapter? storageAdapter}) async {
+  /// Should be called before [runApp].
+  ///
+  /// Custom themes must be registered before initialization if they need
+  /// to be restored from persistent storage.
+  static Future<void> initialize({ThemeStorageAdapter? storageAdapter}) {
+    final currentInitialization = _initialization;
+
+    if (currentInitialization != null) {
+      return currentInitialization;
+    }
+
+    final initialization = _initialize(storageAdapter);
+
+    final guardedInitialization = initialization.catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
+      _initialization = null;
+      Error.throwWithStackTrace(error, stackTrace);
+    });
+
+    _initialization = guardedInitialization;
+
+    return guardedInitialization;
+  }
+
+  static Future<void> _initialize(ThemeStorageAdapter? storageAdapter) async {
     _instance._storageAdapter = storageAdapter;
 
     _instance._themes['light'] = ThemeData.light();
     _instance._themes['dark'] = ThemeData.dark();
 
-    String? lastTheme;
+    final lastTheme = await storageAdapter?.loadTheme();
 
-    if (storageAdapter != null) {
-      lastTheme = await storageAdapter.loadTheme();
-    }
+    final themeName = lastTheme != null && hasTheme(lastTheme)
+        ? lastTheme
+        : 'light';
 
-    final theme = _instance._themes[lastTheme] ?? _instance._themes['light']!;
+    _instance.themeNotifier.value = _instance._themes[themeName]!;
+    _instance._currentThemeName = themeName;
+  }
+
+  /// Applies the specified theme without persisting it.
+  ///
+  /// Returns `false` if the theme does not exist.
+  static bool _applyTheme(String name) {
+    final theme = _instance._themes[name];
+
+    if (theme == null) return false;
+
     _instance.themeNotifier.value = theme;
-    _instance._currentThemeName = lastTheme ?? 'light';
+    _instance._currentThemeName = name;
+
+    return true;
+  }
+
+  static Future<void> _persistTheme(String name) {
+    final storageAdapter = _instance._storageAdapter;
+
+    final operation = _pendingPersistence.then((_) async {
+      await storageAdapter?.saveTheme(name);
+    });
+
+    _pendingPersistence = operation.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+
+    return operation;
   }
 
   /// Switches to the theme with the specified [name].
@@ -191,280 +277,225 @@ class Themed {
   /// If a storage adapter was provided during initialization, the theme
   /// preference is automatically saved.
   ///
-  /// Does nothing if the theme doesn't exist. Use [hasTheme] to check first.
-  static void setTheme(String name) async {
-    final theme = _instance._themes[name];
+  /// Does nothing if the theme doesn't exist.
+  static Future<void> setTheme(String name) async {
+    if (!_applyTheme(name)) return;
 
-    if (theme == null) return;
-
-    _instance.themeNotifier.value = theme;
-    _instance._currentThemeName = name;
-
-    if (_instance._storageAdapter != null) {
-      await _instance._storageAdapter!.saveTheme(name);
-    }
+    await _persistTheme(name);
   }
 
   /// Toggles between the built-in light and dark themes.
   ///
-  /// If the current theme is light, switches to dark and vice versa.
-  ///
-  /// **Note:** If a custom theme is currently active, instead of toggling,
-  /// this method switches to the built-in theme that matches the custom
-  /// theme's [Brightness] — [Brightness.dark] maps to 'dark' and
-  /// [Brightness.light] maps to 'light'.
-  ///
-  /// Example:
-  /// ```dart
-  /// Themed.toggleTheme(); // light → dark
-  /// Themed.toggleTheme(); // dark → light
-  ///
-  /// Themed.setTheme('ocean'); // ocean has Brightness.dark
-  /// Themed.toggleTheme();     // ocean → dark (built-in)
-  /// ```
-  static void toggleTheme() {
+  /// If a custom theme is active, switches to the built-in theme with
+  /// matching brightness.
+  static Future<void> toggleTheme() async {
     if (isCustomTheme) {
-      setTheme(
-        _instance.themeNotifier.value.brightness == Brightness.dark
-            ? 'dark'
-            : 'light',
-      );
+      final themeName = currentTheme.brightness == Brightness.dark
+          ? 'dark'
+          : 'light';
 
+      await setTheme(themeName);
       return;
     }
 
-    setTheme(isLightMode ? 'dark' : 'light');
+    await setTheme(isLightMode ? 'dark' : 'light');
   }
 
   /// Removes a custom theme.
   ///
-  /// Throws [Exception] if attempting to remove 'light' or 'dark'.
-  static void removeTheme(String name) {
-    if (name.toLowerCase() == 'light' || name.toLowerCase() == 'dark') {
-      throw Exception("Can't remove default themes");
+  /// If the removed theme is active, switches to the built-in theme with
+  /// matching brightness.
+  ///
+  /// Throws [ArgumentError] if attempting to remove a built-in theme.
+  static Future<void> removeTheme(String name) async {
+    if (_isBuiltInThemeName(name)) {
+      throw ArgumentError("Can't remove default themes.");
     }
 
-    _instance._themes.remove(name);
+    final theme = _instance._themes.remove(name);
+
+    if (theme == null) return;
+
+    if (_instance._currentThemeName == name) {
+      final fallbackTheme = theme.brightness == Brightness.dark
+          ? 'dark'
+          : 'light';
+
+      _applyTheme(fallbackTheme);
+      await _persistTheme(fallbackTheme);
+    }
   }
 
   /// Removes all custom themes, keeping only 'light' and 'dark'.
-  static void clearCustomThemes() {
+  ///
+  /// If a custom theme is active, switches to the built-in theme with
+  /// matching brightness.
+  static Future<void> clearCustomThemes() async {
+    final currentTheme = _instance._themes[_instance._currentThemeName];
+
     _instance._themes.removeWhere((key, _) => key != 'light' && key != 'dark');
+
+    if (currentTheme != null && isCustomTheme) {
+      final fallbackTheme = currentTheme.brightness == Brightness.dark
+          ? 'dark'
+          : 'light';
+
+      _applyTheme(fallbackTheme);
+      await _persistTheme(fallbackTheme);
+    }
   }
 
   /// Switches to the built-in dark theme.
-  ///
-  /// Equivalent to calling `Themed.setTheme('dark')`.
-  static void setDefaultDarkTheme() => setTheme('dark');
+  static Future<void> setDefaultDarkTheme() => setTheme('dark');
 
   /// Switches to the built-in light theme.
-  ///
-  /// Equivalent to calling `Themed.setTheme('light')`.
-  static void setDefaultLightTheme() => setTheme('light');
+  static Future<void> setDefaultLightTheme() => setTheme('light');
 
-  /// Switches to the built-in theme that matches the current OS brightness.
-  ///
-  /// Reads the platform brightness once and applies either 'light' or 'dark'.
-  /// This is a one-shot call — it does not react to future OS brightness changes.
-  /// Use [followOsTheme] instead for reactive behaviour.
-  ///
-  /// Example:
-  /// ```dart
-  /// Themed.setOsTheme(); // applies 'dark' if the OS is in dark mode
-  /// ```
-  static void setOsTheme() {
-    final isDarkMode =
-        SchedulerBinding.instance.platformDispatcher.platformBrightness ==
-            Brightness.dark;
+  static String _getOsThemeName() {
+    final brightness =
+        SchedulerBinding.instance.platformDispatcher.platformBrightness;
 
-    setTheme(isDarkMode ? 'dark' : 'light');
+    return brightness == Brightness.dark ? 'dark' : 'light';
   }
 
-  /// Starts reacting to OS brightness changes and switches between 'light'
-  /// and 'dark' automatically whenever the system theme changes.
+  /// Switches to the built-in theme matching the current OS brightness.
   ///
-  /// Applies the current OS theme immediately on call. If [onThemeChanged] is
-  /// provided, it is invoked after each automatic switch with the name of the
-  /// newly active theme — useful for persisting the change or updating
-  /// application state.
-  ///
-  /// Call [stopFollowingOsTheme] to stop listening. Check [isFollowingOsTheme]
-  /// to know whether Themed is currently reacting to OS changes.
-  ///
-  /// **Note:** Only one listener can be active at a time. Calling [followOsTheme]
-  /// again replaces the previous listener, including its [onThemeChanged] callback.
-  ///
-  /// Example:
-  /// ```dart
-  /// Themed.followOsTheme(
-  ///   onThemeChanged: (themeName) {
-  ///     prefs.setString('theme', themeName);
-  ///   },
-  /// );
-  /// ```
-  static void followOsTheme({void Function(String themeName)? onThemeChanged}) {
-    setOsTheme();
+  /// This is a one-shot operation. Use [followOsTheme] to react to
+  /// subsequent OS brightness changes.
+  static Future<void> setOsTheme() async {
+    await setTheme(_getOsThemeName());
+  }
 
-    SchedulerBinding.instance.platformDispatcher.onPlatformBrightnessChanged =
-        () {
-      setOsTheme();
-      onThemeChanged?.call(_instance._currentThemeName);
-    };
+  /// Starts reacting to OS brightness changes.
+  ///
+  /// Applies the current OS theme immediately.
+  ///
+  /// If [onThemeChanged] is provided, it is called after each automatic
+  /// theme change, without waiting for persistence.
+  ///
+  /// Calling this method again replaces the previous callback.
+  static Future<void> followOsTheme({
+    FutureOr<void> Function(String themeName)? onThemeChanged,
+    FutureOr<void> Function(Object error, StackTrace stackTrace)? onError,
+  }) async {
+    final observer = _brightnessObserver;
+
+    observer.onThemeChanged = onThemeChanged;
+    observer.onError = onError;
+
+    if (!observer.isObserving) {
+      WidgetsBinding.instance.addObserver(observer);
+      observer.isObserving = true;
+    }
+
+    await setOsTheme();
   }
 
   /// Stops reacting to OS brightness changes.
-  ///
-  /// After calling this, the theme remains unchanged until manually switched
-  /// via [setTheme], [toggleTheme], or [setOsTheme].
-  ///
-  /// Does nothing if [followOsTheme] was not previously called.
-  ///
-  /// Example:
-  /// ```dart
-  /// Themed.stopFollowingOsTheme();
-  /// Themed.setTheme('dark'); // user manually picks dark
-  /// ```
   static void stopFollowingOsTheme() {
-    SchedulerBinding.instance.platformDispatcher.onPlatformBrightnessChanged =
-        null;
+    final observer = _brightnessObserver;
+
+    if (observer.isObserving) {
+      WidgetsBinding.instance.removeObserver(observer);
+      observer.isObserving = false;
+    }
+
+    observer.onThemeChanged = null;
+    observer.onError = null;
   }
 
-  /// Creates a custom theme with the specified configuration.
+  /// Creates a custom theme with a simplified configuration.
   ///
-  /// Required: [name], [primaryColor], [secondaryColor], [brightness].
-  /// All other parameters are optional for detailed customization.
+  /// Required: [name], [primaryColor], [secondaryColor] and [brightness].
   ///
-  /// Throws [Exception] if [name] is 'light'/'dark' or already exists.
+  /// Optional parameters allow basic customization of the color scheme,
+  /// typography and component shapes.
+  ///
+  /// Use [createThemeFromData] for complete [ThemeData] customization.
+  ///
+  /// Throws [ArgumentError] if the name is empty, reserved or already used,
+  /// or if [borderRadius] is invalid.
   static void createTheme({
     required String name,
     required Color primaryColor,
     required Color secondaryColor,
     required Brightness brightness,
-    Color? backgroundColor,
     Color? surfaceColor,
     Color? scaffoldBackgroundColor,
-    Color? appBarColor,
-    Color? cardColor,
-    Color? dividerColor,
-    Color? iconColor,
-    Color? textColor,
-    Color? hintColor,
-    Color? disabledColor,
-    Color? errorColor,
-    Color? buttonColor,
-    double? borderRadius,
-    double? elevation,
-    Color? fabColor,
-    Color? inputFillColor,
-    Color? inputBorderColor,
     String? fontFamily,
-    FontWeight? fontWeight,
-    TextStyle? headlineStyle,
-    TextStyle? bodyStyle,
-    TextStyle? buttonTextStyle,
-    bool? useMaterial3,
-    bool? useRippleEffect,
+    double? borderRadius,
+    bool useMaterial3 = true,
   }) {
-    if (name.toLowerCase() == 'light' || name.toLowerCase() == 'dark') {
-      throw Exception("Can't override default themes");
-    }
+    _validateCustomThemeName(name);
 
-    if (_instance._themes.containsKey(name)) {
-      throw Exception(
-        'Theme with name $name already exists, choose a different name',
+    if (borderRadius != null && (!borderRadius.isFinite || borderRadius < 0)) {
+      throw ArgumentError.value(
+        borderRadius,
+        'borderRadius',
+        'Must be a finite, non-negative number.',
       );
     }
-
-    final isLight = brightness == Brightness.light;
 
     final theme = ThemeData(
       useMaterial3: useMaterial3,
       brightness: brightness,
-      primaryColor: primaryColor,
-      scaffoldBackgroundColor: scaffoldBackgroundColor,
-      cardColor: cardColor,
-      dividerColor: dividerColor,
-      disabledColor: disabledColor,
-      hintColor: hintColor,
-      iconTheme: IconThemeData(color: iconColor),
-      colorScheme: ColorScheme(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: primaryColor,
         brightness: brightness,
         primary: primaryColor,
-        onPrimary: textColor ?? Colors.white,
         secondary: secondaryColor,
-        onSecondary: textColor ?? Colors.white,
-        error: errorColor ?? Colors.red,
-        onError: Colors.white,
-        surface:
-            surfaceColor ?? (isLight ? Colors.white : const Color(0xFF1E1E1E)),
-        onSurface: textColor ?? (isLight ? Colors.black : Colors.white),
+        surface: surfaceColor,
       ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: appBarColor,
-        foregroundColor: textColor,
-        elevation: elevation,
-      ),
-      floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: fabColor,
-        foregroundColor: textColor,
-        elevation: elevation,
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: buttonColor,
-          foregroundColor: textColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(borderRadius ?? 12),
-          ),
-          elevation: elevation,
-          textStyle: buttonTextStyle,
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: secondaryColor,
-          textStyle: TextStyle(fontWeight: fontWeight, fontFamily: fontFamily),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: secondaryColor,
-          side: BorderSide(color: secondaryColor),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(borderRadius ?? 12),
-          ),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: inputFillColor,
-        hintStyle: TextStyle(color: hintColor),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(borderRadius ?? 8),
-          borderSide: BorderSide(color: inputBorderColor ?? Colors.grey),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(borderRadius ?? 8),
-          borderSide: BorderSide(color: inputBorderColor ?? Colors.grey),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(borderRadius ?? 8),
-          borderSide: BorderSide(color: primaryColor, width: 2),
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: cardColor,
-        elevation: elevation,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadius ?? 12),
-        ),
-      ),
-      textTheme: TextTheme(headlineLarge: headlineStyle, bodyLarge: bodyStyle),
-      splashFactory: (useRippleEffect ?? true)
-          ? InkRipple.splashFactory
-          : NoSplash.splashFactory,
+      scaffoldBackgroundColor: scaffoldBackgroundColor,
+      fontFamily: fontFamily,
+      cardTheme: borderRadius == null
+          ? null
+          : CardThemeData(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(borderRadius),
+              ),
+            ),
+      elevatedButtonTheme: borderRadius == null
+          ? null
+          : ElevatedButtonThemeData(
+              style: ElevatedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(borderRadius),
+                ),
+              ),
+            ),
+      outlinedButtonTheme: borderRadius == null
+          ? null
+          : OutlinedButtonThemeData(
+              style: OutlinedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(borderRadius),
+                ),
+              ),
+            ),
+      inputDecorationTheme: borderRadius == null
+          ? null
+          : InputDecorationTheme(
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(borderRadius),
+              ),
+            ),
     );
 
     _instance._themes[name] = theme;
+  }
+
+  /// Creates a custom theme using the provided [ThemeData].
+  ///
+  /// Allows complete customization using Flutter's native theme API.
+  ///
+  /// Throws [ArgumentError] if the name is empty, reserved or already used.
+  static void createThemeFromData({
+    required String name,
+    required ThemeData themeData,
+  }) {
+    _validateCustomThemeName(name);
+
+    _instance._themes[name] = themeData;
   }
 }

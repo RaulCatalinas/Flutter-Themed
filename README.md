@@ -4,20 +4,22 @@ A simple, plug-and-play theme management library for Flutter with optional persi
 
 ## Features
 
-✨ **Zero Configuration** - Works out of the box with light and dark themes  
-🎨 **Unlimited Custom Themes** - Create as many themes as you need with a simple API  
-🚀 **Drop-in Replacement** - Just replace `MaterialApp` with `ThemedApp`  
-🔀 **Router Support** - Full compatibility with `MaterialApp.router` via `ThemedApp.router`
+- ✨ **Zero Configuration** — Works out of the box with built-in light and dark themes.
+- 🎨 **Unlimited Custom Themes** — Create as many themes as you need with a simple API.
+- 🚀 **Drop-in Replacement** — Replace `MaterialApp` with `ThemedApp`.
+- 🔀 **Router Support** — Full compatibility with `MaterialApp.router` via `ThemedApp.router`.
+- 💾 **Optional Persistence** — Save and restore theme preferences using your preferred storage solution.
+- 📱 **System Theme Support** — Automatically follow the device's light and dark mode.
 
 ## Getting Started
 
 ### Installation
 
-Add this to your package's `pubspec.yaml` file:
+Add the following dependencies to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_themed: ^2.0.0
+  flutter_themed: ^3.0.0
   material_ui: ^1.12.0
 ```
 
@@ -29,7 +31,7 @@ flutter pub get
 
 ## Quick Start
 
-The simplest possible implementation - just replace MaterialApp with ThemedApp:
+The simplest implementation: replace `MaterialApp` with `ThemedApp`.
 
 ```dart
 import 'package:material_ui/material_ui.dart';
@@ -65,11 +67,19 @@ class MyApp extends StatelessWidget {
 }
 ```
 
-That's it! Your app now supports light and dark themes with a single button.
+That's it! Your application now supports light and dark themes, and you can switch between them programmatically.
 
 ## Router Support
 
-`ThemedApp.router` is a drop-in replacement for `MaterialApp.router`. It works with any `RouterConfig` implementation — go_router, auto_route, and others. `flutter_themed` has no dependency on any routing package.
+`ThemedApp.router` is a drop-in replacement for `MaterialApp.router`.
+
+It works with any `RouterConfig` implementation, including `go_router` and `auto_route`. Flutter Themed does not depend on any routing package.
+
+For this example, add `go_router` to your project:
+
+```bash
+flutter pub add go_router
+```
 
 ```dart
 import 'package:material_ui/material_ui.dart';
@@ -78,7 +88,10 @@ import 'package:go_router/go_router.dart';
 
 final _router = GoRouter(
   routes: [
-    GoRoute(path: '/', builder: (context, state) => const HomePage()),
+    GoRoute(
+      path: '/',
+      builder: (context, state) => const HomePage(),
+    ),
   ],
 );
 
@@ -99,61 +112,67 @@ class MyApp extends StatelessWidget {
 }
 ```
 
+`HomePage` represents your application's home screen.
+
 ## Storage Adapter (Optional)
 
-To persist theme preferences across app restarts, implement `ThemeStorageAdapter` with your preferred storage solution:
+Flutter Themed supports optional persistence through `ThemeStorageAdapter`.
+
+Implement this interface using your preferred storage solution, such as SharedPreferences, Hive, GetStorage, SQLite, or a custom implementation.
 
 ```dart
-/// Example: In-memory storage (no persistence)
-/// Replace with SharedPreferences, Hive, GetStorage, or any other solution
+import 'package:flutter_themed/flutter_themed.dart';
+
 class MyThemeStorage implements ThemeStorageAdapter {
   String? _savedTheme;
 
   @override
   Future<void> saveTheme(String themeName) async {
+    // Save the theme name using your preferred storage solution.
     _savedTheme = themeName;
-    // Your storage logic here:
-    // - SharedPreferences: await prefs.setString('theme', themeName)
-    // - Hive: await box.put('theme', themeName)
-    // - GetStorage: await storage.write('theme', themeName)
   }
 
   @override
   Future<String?> loadTheme() async {
+    // Return the previously saved theme name, or null if none exists.
     return _savedTheme;
-    // Your storage logic here:
-    // - SharedPreferences: return prefs.getString('theme')
-    // - Hive: return box.get('theme')
-    // - GetStorage: return storage.read('theme')
   }
 }
+```
 
+The example above uses in-memory storage for demonstration purposes. It does not persist data between application restarts.
+
+Initialize Flutter Themed before calling `runApp`:
+
+```dart
 void main() async {
-  // Only needed if using native plugins (SharedPreferences, Hive, etc.)
   WidgetsFlutterBinding.ensureInitialized();
 
   await Themed.initialize(
-    storageAdapter: MyThemeStorage(), // Optional: remove if you don't need persistence
+    storageAdapter: MyThemeStorage(),
   );
 
   runApp(const MyApp());
 }
 ```
 
-**Note:** The storage adapter is completely optional. Without it, the library still works but won't persist theme preferences between app restarts. Uncomment `WidgetsFlutterBinding.ensureInitialized()` only if your storage uses native plugins (SharedPreferences, Hive, etc.).
+**Note:**
+
+- The storage adapter is completely optional.
+- Without an adapter, Flutter Themed works normally but does not persist theme preferences.
+- `WidgetsFlutterBinding.ensureInitialized()` is necessary before initialization when your storage implementation relies on Flutter plugins that need the binding.
+- Custom themes must be registered before initialization if you want to restore them from persistent storage.
 
 ## Custom Themes
 
-Create multiple themed experiences for your app:
+Create multiple themes with `Themed.createTheme()`.
 
 ```dart
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_themed/flutter_themed.dart';
 
 void main() async {
-  await Themed.initialize();
-
-  // 🌊 Ocean theme
+  // Register custom themes before initialization so they can be restored.
   Themed.createTheme(
     name: 'ocean',
     primaryColor: const Color(0xFF006994),
@@ -162,135 +181,162 @@ void main() async {
     scaffoldBackgroundColor: const Color(0xFFF0F8FF),
   );
 
-  // 🌲 Forest theme
   Themed.createTheme(
     name: 'forest',
     primaryColor: const Color(0xFF2E7D32),
     secondaryColor: const Color(0xFF66BB6A),
     brightness: Brightness.dark,
     scaffoldBackgroundColor: const Color(0xFF1A2F1A),
-    cardColor: const Color(0xFF263D26),
+    borderRadius: 12,
   );
 
-  // 🌸 Rose theme
   Themed.createTheme(
     name: 'rose',
-    primaryColor: Colors.pink[400]!,
+    primaryColor: Colors.pink,
     secondaryColor: Colors.pinkAccent,
     brightness: Brightness.light,
     scaffoldBackgroundColor: Colors.pink[50],
     borderRadius: 20,
   );
 
+  await Themed.initialize();
+
   runApp(const MyApp());
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ThemedApp(
-      title: 'Custom Themes Demo',
-      home: const HomePage(),
-    );
-  }
-}
-
-class HomePage extends StatelessWidget {
-  const HomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Theme Gallery')),
-      body: GridView.builder(
-        padding: const EdgeInsets.all(16),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-        ),
-        itemCount: Themed.availableThemes.length,
-        itemBuilder: (context, index) {
-          final theme = Themed.availableThemes[index];
-          final isCurrent = Themed.currentThemeName == theme;
-
-          return ElevatedButton(
-            onPressed: () => Themed.setTheme(theme),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isCurrent ? Theme.of(context).primaryColor : null,
-            ),
-            child: Text(theme),
-          );
-        },
-      ),
-    );
-  }
 }
 ```
 
+You can access all registered themes through `Themed.availableThemes` and switch between them using `Themed.setTheme()`.
+
 ## Creating Custom Themes
 
-Themed provides a simple API to create custom themes. Only four parameters are required:
+Flutter Themed provides two ways to create custom themes.
+
+### Simplified Theme Creation
+
+Use `createTheme()` for a quick setup with the most common customization options.
+
+Only four parameters are required:
 
 ```dart
 Themed.createTheme(
-  name: 'my_theme',              // Required: unique identifier
-  primaryColor: Colors.blue,      // Required: main app color
-  secondaryColor: Colors.blueAccent, // Required: accent color
-  brightness: Brightness.light,   // Required: light or dark
-  
-  // All other parameters are optional:
-  scaffoldBackgroundColor: Colors.white,
-  cardColor: Colors.grey[100],
-  appBarColor: Colors.blue,
-  buttonColor: Colors.blue,
-  fabColor: Colors.blue,
-  borderRadius: 16,
-  elevation: 4,
+  name: 'my_theme',
+  primaryColor: Colors.blue,
+  secondaryColor: Colors.blueAccent,
+  brightness: Brightness.light,
+
+  // Optional customization:
+  surfaceColor: Colors.white,
+  scaffoldBackgroundColor: Colors.grey[50],
   fontFamily: 'Roboto',
-  fontWeight: FontWeight.w500,
+  borderRadius: 16,
   useMaterial3: true,
-  useRippleEffect: true,
-  // ... and many more
 );
+```
+
+### Full Theme Customization
+
+Use `createThemeFromData()` when you need complete control over the theme.
+
+It accepts a standard Flutter `ThemeData` instance, allowing you to configure any supported theme property.
+
+```dart
+Themed.createThemeFromData(
+  name: 'my_custom_theme',
+  themeData: ThemeData(
+    brightness: Brightness.dark,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: Colors.purple,
+      brightness: Brightness.dark,
+    ),
+    cardTheme: CardThemeData(
+      color: Colors.grey[900],
+    ),
+  ),
+);
+```
+
+## System Theme
+
+Flutter Themed can apply the device's current brightness or automatically follow changes to the system theme.
+
+### Apply System Theme Once
+
+```dart
+await Themed.setOsTheme();
+```
+
+This applies the built-in light or dark theme according to the current system brightness.
+
+### Follow System Theme Changes
+
+```dart
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_themed/flutter_themed.dart';
+
+await Themed.followOsTheme(
+  onThemeChanged: (themeName) {
+    debugPrint('Theme changed to: $themeName');
+  },
+  onError: (error, stackTrace) {
+    debugPrint('Theme error: $error');
+  },
+);
+```
+
+`followOsTheme()` applies the current system theme and automatically updates it whenever the device's brightness changes.
+
+Both callbacks are optional and support synchronous or asynchronous functions.
+
+`onThemeChanged` is called when a subsequent system brightness change causes the active theme to change. It is not called just because `followOsTheme()` initially applies the current system theme.
+
+To stop following system brightness changes:
+
+```dart
+Themed.stopFollowingOsTheme();
+```
+
+You can also check whether system theme observation is active:
+
+```dart
+bool isFollowing = Themed.isFollowingOsTheme;
 ```
 
 ## API Reference
 
+The following examples assume that `material_ui.dart` and `flutter_themed.dart` are imported. They are illustrative snippets and may depend on application-specific widgets or variables.
+
 ### ThemedApp Widget
 
-`ThemedApp` is a drop-in replacement for `MaterialApp` that automatically handles theme changes:
+`ThemedApp` is a drop-in replacement for `MaterialApp` that automatically updates the application when the active theme changes.
 
 ```dart
 ThemedApp(
   title: 'My App',
-  home: HomePage(),
-  routes: {...},
-  // Don't use theme or darkTheme - Themed handles them
-  // ... all other MaterialApp parameters work normally
+  home: const HomePage(),
+  routes: {
+    '/settings': (context) => const SettingsPage(),
+  },
 )
 ```
 
-`ThemedApp.router` is a drop-in replacement for `MaterialApp.router`:
+`ThemedApp.router` provides the equivalent functionality for applications using Flutter's Router API.
 
 ```dart
 ThemedApp.router(
   title: 'My App',
-  routerConfig: myRouter, // Any RouterConfig implementation
+  routerConfig: myRouter,
 )
 ```
 
-**Important:** Do not set `theme` or `darkTheme` parameters manually as Themed controls these automatically.
+**Important:** Do not configure `theme`, `darkTheme`, or `themeMode` manually. Flutter Themed manages the active theme.
 
-### Themed Methods
+### Themed Methods and Properties
 
 ```dart
-// Initialize (optional, but required for storage)
-await Themed.initialize(storageAdapter: MyStorage());
+// Initialize (optional unless using persistence).
+await Themed.initialize();
 
-// Create a custom theme
+// Create a custom theme.
 Themed.createTheme(
   name: 'custom',
   primaryColor: Colors.purple,
@@ -298,140 +344,197 @@ Themed.createTheme(
   brightness: Brightness.dark,
 );
 
-// Switch themes
-Themed.setTheme('custom');
+// Create a theme from ThemeData.
+Themed.createThemeFromData(
+  name: 'custom_data',
+  themeData: ThemeData.dark(),
+);
 
-// Toggle between light and dark
-Themed.toggleTheme();
+// Switch themes.
+await Themed.setTheme('custom');
 
-// Check available themes
+// Toggle between light and dark.
+await Themed.toggleTheme();
+
+// Apply the current system theme once.
+await Themed.setOsTheme();
+
+// Follow system theme changes.
+await Themed.followOsTheme();
+
+// Stop following system theme changes.
+Themed.stopFollowingOsTheme();
+
+// Switch to built-in themes.
+await Themed.setDefaultLightTheme();
+await Themed.setDefaultDarkTheme();
+
+// Get available themes.
 List<String> themes = Themed.availableThemes;
 
-// Get current theme
+// Get the current theme name and ThemeData.
 String currentName = Themed.currentThemeName;
 ThemeData currentTheme = Themed.currentTheme;
 
-// Check if theme exists
+// Check whether a theme exists.
 bool exists = Themed.hasTheme('ocean');
 
-// Remove custom themes (cannot remove 'light' or 'dark')
-Themed.removeTheme('custom');
-Themed.clearCustomThemes();
+// Check the active built-in theme.
+bool isDark = Themed.isDarkMode;
+bool isLight = Themed.isLightMode;
+
+// Check whether a custom theme is active.
+bool isCustom = Themed.isCustomTheme;
+
+// Check whether a specific custom theme is active.
+bool isActive = Themed.isActiveCustomTheme('ocean');
+
+// Remove a custom theme.
+await Themed.removeTheme('custom');
+
+// Remove all custom themes.
+await Themed.clearCustomThemes();
 ```
 
 ## Best Practices
 
-### 1. Create Themes Before runApp
+### 1. Register Custom Themes Before Initialization
 
-Define all your custom themes in `main()` before calling `runApp()`:
+If you use persistence, register custom themes before calling `initialize()`. This allows Flutter Themed to restore previously selected custom themes.
 
 ```dart
 void main() async {
-  await Themed.initialize();
-  
+  WidgetsFlutterBinding.ensureInitialized();
+
   Themed.createTheme(
     name: 'custom',
     primaryColor: Colors.purple,
     secondaryColor: Colors.purpleAccent,
     brightness: Brightness.dark,
   );
-  
+
+  await Themed.initialize(
+    storageAdapter: MyThemeStorage(),
+  );
+
   runApp(const MyApp());
 }
 ```
 
 ### 2. Use Descriptive Theme Names
 
-Choose clear, meaningful names for your themes:
+Choose clear and meaningful identifiers for your themes.
 
 ```dart
-// ❌ Bad
+// Avoid.
 Themed.createTheme(name: 'theme1', ...);
 
-// ✅ Good
+// Recommended.
 Themed.createTheme(name: 'ocean_breeze', ...);
 ```
 
+Theme names cannot contain whitespace, must be unique, and cannot use the reserved names `light` or `dark`.
+
 ### 3. Provide Visual Feedback
 
-Show users which theme is currently active:
+Show users which theme is currently active.
 
 ```dart
 ListTile(
   title: Text(themeName),
-  trailing: Themed.currentThemeName == themeName 
-    ? const Icon(Icons.check) 
-    : null,
-  onTap: () => Themed.setTheme(themeName),
+  trailing: Themed.currentThemeName == themeName
+      ? const Icon(Icons.check)
+      : null,
+  onTap: () async {
+    try {
+      await Themed.setTheme(themeName);
+    } catch (error) {
+      debugPrint('Failed to save theme: $error');
+    }
+  },
 )
 ```
 
-### 4. Access Theme Anywhere
+`setTheme()` updates the active theme before persisting the selection. If persistence fails, the theme remains active, but the returned future completes with an error.
 
-Theme data is accessible throughout your widget tree:
+### 4. Access Theme Data Anywhere
+
+You can access the active theme without needing a `BuildContext`.
 
 ```dart
-// Using Themed
+// Using Flutter Themed.
 final isDark = Themed.currentTheme.brightness == Brightness.dark;
 
-// Using Theme.of(context) as usual
-final primaryColor = Theme.of(context).primaryColor;
+// Using Flutter's standard API inside a widget.
+final primaryColor = Theme.of(context).colorScheme.primary;
 ```
+
+Use `Themed.currentTheme` when you need direct access to the active `ThemeData`. Use `Theme.of(context)` when working inside a widget and accessing the theme inherited from the widget tree.
 
 ## FAQ
 
 ### How does persistence work?
 
-Flutter Themed supports persistence only when you provide a `ThemeStorageAdapter`.
+Flutter Themed supports persistence when you provide a `ThemeStorageAdapter`.
 
-**If a ThemeStorageAdapter is provided:**
-- The selected theme is saved whenever it changes
-- When the app starts, the previously saved theme is automatically loaded
-- If no theme was saved yet, the default is light
+**If an adapter is provided:**
+
+- The selected theme is saved whenever it changes.
+- The previously saved theme is restored during initialization.
+- If no theme was saved, the built-in light theme is selected.
+- If the saved theme is not registered, the built-in light theme is selected.
 
 **If no adapter is provided:**
-- The selected theme is not persisted
-- The app always starts with the default light theme
+
+- Theme preferences are not persisted.
+- The application starts with the built-in light theme unless another theme is selected.
 
 ### Can I use it without SharedPreferences?
 
-Yes! You can store themes using any solution that implements `ThemeStorageAdapter` (e.g., SharedPreferences, Hive, GetStorage, SQLite, custom solutions, etc.).
+Yes! Flutter Themed does not depend on any particular storage solution.
 
-If you don't provide an adapter, the library still works — just without persistence.
+You can use any implementation of `ThemeStorageAdapter`, including SharedPreferences, Hive, GetStorage, SQLite, or your own storage system.
+
+You can also use Flutter Themed without persistence.
 
 ### Does it work with MaterialApp.router?
 
-Yes! Use `ThemedApp.router` as a drop-in replacement for `MaterialApp.router`. It accepts any `RouterConfig` implementation — go_router, auto_route, and others. `flutter_themed` has no dependency on any routing package.
+Yes! Use `ThemedApp.router` as a replacement for `MaterialApp.router`.
+
+It accepts Flutter's `RouterConfig` and does not depend on any routing package.
 
 ### Can I change themes programmatically?
 
-Absolutely! Use `Themed.setTheme('themeName')` from anywhere in your code - no BuildContext required.
+Absolutely! Use `Themed.setTheme('themeName')` from anywhere in your application. No `BuildContext` is required.
 
-### Can I override the default light/dark themes?
+### Can I override the built-in light and dark themes?
 
-No. The built-in `light` and `dark` themes cannot be replaced or modified.
+No. The built-in `light` and `dark` themes are reserved and cannot be replaced or removed.
 
-This is intentional to avoid conflicts with Flutter's own `ThemeData.light()` and `ThemeData.dark()`.
+You can create unlimited custom themes instead, such as `ocean`, `sunset`, or `my_dark`.
 
-You can still create unlimited custom themes (e.g., `ocean`, `sunset`, `my_dark`).
+### Can I follow the device's system theme?
+
+Yes! Use `Themed.followOsTheme()` to apply the current system brightness and automatically react to subsequent changes.
+
+Use `Themed.stopFollowingOsTheme()` when you no longer want to observe system brightness changes.
 
 ## Roadmap
 
 Future features under consideration:
 
-- 🔄 Theme transitions/animations
-- 📱 System theme detection
-- 🎨 Theme presets library
-- 🌙 Automatic dark mode scheduling
-- 🎯 Theme inheritance
+- 🔄 Customizable theme transitions and animations.
+- 🎨 Built-in theme presets.
+- 🌙 Automatic dark mode scheduling.
+- 🎯 Theme inheritance.
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Contributions are welcome! Feel free to submit a Pull Request.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
 
 ## Support
 
