@@ -19,7 +19,7 @@ Add the following dependencies to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_themed: ^3.0.0
+  flutter_themed: ^3.1.0
   material_ui: ^1.12.0
 ```
 
@@ -265,7 +265,18 @@ Flutter Themed can apply the device's current brightness or automatically follow
 await Themed.setOsTheme();
 ```
 
-This applies the built-in light or dark theme according to the current system brightness.
+This applies the light or dark theme according to the current system brightness. By default, these are the built-in `light` and `dark` themes.
+
+### Choose the Light and Dark Themes
+
+Use `setBrightnessThemes()` to make `toggleTheme()`, `setOsTheme()` and `followOsTheme()` use your own themes:
+
+```dart
+// Both themes must already be registered, with the matching brightness.
+Themed.setBrightnessThemes(light: 'ocean', dark: 'forest');
+```
+
+The built-in themes remain available. This setting is not persisted, so call it on every app start.
 
 ### Follow System Theme Changes
 
@@ -353,6 +364,9 @@ Themed.createThemeFromData(
 // Switch themes.
 await Themed.setTheme('custom');
 
+// Choose the themes used for light and dark.
+Themed.setBrightnessThemes(light: 'light', dark: 'custom');
+
 // Toggle between light and dark.
 await Themed.toggleTheme();
 
@@ -379,9 +393,9 @@ ThemeData currentTheme = Themed.currentTheme;
 // Check whether a theme exists.
 bool exists = Themed.hasTheme('ocean');
 
-// Check the active built-in theme.
-bool isDark = Themed.isDarkMode;
-bool isLight = Themed.isLightMode;
+// Check the brightness of the active theme, built-in or custom.
+bool isDark = Themed.isDarkBrightness;
+bool isLight = Themed.isLightBrightness;
 
 // Check whether a custom theme is active.
 bool isCustom = Themed.isCustomTheme;
@@ -463,7 +477,7 @@ You can access the active theme without needing a `BuildContext`.
 
 ```dart
 // Using Flutter Themed.
-final isDark = Themed.currentTheme.brightness == Brightness.dark;
+final isDark = Themed.isDarkBrightness;
 
 // Using Flutter's standard API inside a widget.
 final primaryColor = Theme.of(context).colorScheme.primary;

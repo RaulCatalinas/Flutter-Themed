@@ -106,3 +106,16 @@
   and to handle storage errors.
 - Rename themes that contain whitespace. Previously saved names with
   spaces will fall back to `light`.
+
+## 3.1.0
+
+### Added
+- `setBrightnessThemes` to choose the light and dark themes used by
+  `toggleTheme`, `setOsTheme` and `followOsTheme`.
+- `isDarkBrightness` and `isLightBrightness` getters, which also work with
+  custom themes.
+
+### Deprecated
+- `isDarkMode` and `isLightMode`. Use `isDarkBrightness` and
+  `isLightBrightness` instead. Unlike the old getters, they are also `true`
+  for custom themes. The old ones will be removed in 4.0.0.

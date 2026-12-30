@@ -63,6 +63,9 @@ void main() async {
     ),
   );
 
+  // Themes used by toggleTheme, setOsTheme and followOsTheme.
+  Themed.setBrightnessThemes(light: 'ocean', dark: 'midnight');
+
   await Themed.initialize(
     storageAdapter: MyThemeStorage(),
     // Remove the storageAdapter parameter if you don't need persistence.
@@ -253,12 +256,12 @@ class _HomePageState extends State<HomePage> {
 
                       // Theme state properties.
                       _ThemeStateRow(
-                        label: 'isDarkMode',
-                        value: Themed.isDarkMode,
+                        label: 'isDarkBrightness',
+                        value: Themed.isDarkBrightness,
                       ),
                       _ThemeStateRow(
-                        label: 'isLightMode',
-                        value: Themed.isLightMode,
+                        label: 'isLightBrightness',
+                        value: Themed.isLightBrightness,
                       ),
                       _ThemeStateRow(
                         label: 'isCustomTheme',
