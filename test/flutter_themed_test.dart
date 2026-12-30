@@ -43,6 +43,7 @@ void main() {
     storage.failSave = false;
     await Themed.clearCustomThemes();
     await Themed.setDefaultLightTheme();
+    Themed.setBrightnessThemes(light: 'light', dark: 'dark');
   });
 
   test('initialize restores a saved custom theme', () {
@@ -137,6 +138,38 @@ void main() {
     test('built-in themes cannot be removed', () {
       expect(Themed.removeTheme('light'), throwsArgumentError);
     });
+
+    test('toggleTheme uses the configured pair', () async {
+      addTheme('day');
+      addTheme('night', brightness: Brightness.dark);
+      Themed.setBrightnessThemes(light: 'day', dark: 'night');
+
+      await Themed.toggleTheme();
+      expect(Themed.currentThemeName, 'night');
+
+      await Themed.toggleTheme();
+      expect(Themed.currentThemeName, 'day');
+    });
+
+    test('brightness getters work with custom themes', () async {
+      addTheme('night', brightness: Brightness.dark);
+      await Themed.setTheme('night');
+
+      expect(Themed.isDarkBrightness, isTrue);
+      expect(Themed.isLightBrightness, isFalse);
+    });
+  });
+
+  test('setBrightnessThemes rejects missing or mismatched themes', () {
+    addTheme('day');
+
+    for (final dark in ['missing', 'day']) {
+      expect(
+        () => Themed.setBrightnessThemes(light: 'light', dark: dark),
+        throwsArgumentError,
+        reason: dark,
+      );
+    }
   });
 
   group('followOsTheme', () {
@@ -163,6 +196,22 @@ void main() {
       await setOs(Brightness.light);
       expect(Themed.currentThemeName, 'dark');
       expect(Themed.isFollowingOsTheme, isFalse);
+    });
+
+    test('uses the configured pair', () async {
+      addTheme('night', brightness: Brightness.dark);
+      Themed.setBrightnessThemes(light: 'light', dark: 'night');
+      await setOs(Brightness.dark);
+
+      await Themed.setOsTheme();
+      expect(Themed.currentThemeName, 'night');
+
+      await Themed.followOsTheme();
+      await setOs(Brightness.light);
+      expect(Themed.currentThemeName, 'light');
+
+      await setOs(Brightness.dark);
+      expect(Themed.currentThemeName, 'night');
     });
 
     test('reports save errors through onError', () async {
