@@ -89,7 +89,9 @@
 - `createTheme` now builds its colors with `ColorScheme.fromSeed`, choosing
   black or white for `onPrimary` and `onSecondary`. Existing themes may
   look different.
-- `ThemeStorageAdapter` methods can be synchronous or asynchronous.
+- `ThemeStorageAdapter` methods now return `FutureOr`, so implementations
+  can be synchronous or asynchronous. Code that calls them directly should
+  `await` the result.
 - `title` is now optional in `ThemedApp`.
 - Removing the active custom theme switches to the built-in theme with
   the same brightness.
