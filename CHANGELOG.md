@@ -60,3 +60,47 @@
 ### Changed
 - Added `material_ui` (`^1.12.0`) as a dependency.
 - Updated README examples to use `material_ui` imports.
+
+## 3.0.0
+
+### Breaking changes
+- Removed `package:flutter_themed/themed_app.dart`. Import
+  `package:flutter_themed/flutter_themed.dart` instead.
+- Removed `ThemedApp(colorScheme:)`. Use a custom theme instead.
+- Simplified `createTheme`. Removed parameters: `backgroundColor`,
+  `appBarColor`, `cardColor`, `dividerColor`, `iconColor`, `textColor`,
+  `hintColor`, `disabledColor`, `errorColor`, `buttonColor`, `elevation`,
+  `fabColor`, `inputFillColor`, `inputBorderColor`, `fontWeight`,
+  `headlineStyle`, `bodyStyle`, `buttonTextStyle` and `useRippleEffect`.
+- `setTheme`, `toggleTheme`, `removeTheme`, `clearCustomThemes`,
+  `setDefaultLightTheme`, `setDefaultDarkTheme`, `setOsTheme` and
+  `followOsTheme` now return `Future<void>`.
+- Invalid arguments now throw `ArgumentError`. Theme names cannot be
+  empty or contain whitespace.
+- `ThemedApp.routes`, `navigatorObservers` and `supportedLocales` are no
+  longer nullable. The default supported locale is now `en_US`.
+
+### Added
+- `createThemeFromData` for full `ThemeData` customization.
+- `onError` callback in `followOsTheme`.
+- More `MaterialApp` parameters in `ThemedApp` and `ThemedApp.router`.
+
+### Changed
+- `createTheme` now builds its colors with `ColorScheme.fromSeed`, choosing
+  black or white for `onPrimary` and `onSecondary`. Existing themes may
+  look different.
+- `ThemeStorageAdapter` methods can be synchronous or asynchronous.
+- `title` is now optional in `ThemedApp`.
+- Removing the active custom theme switches to the built-in theme with
+  the same brightness.
+
+### Fixed
+- `initialize` now falls back to `light`, including the theme name, when
+  the saved theme is not registered.
+
+### Migration
+- Use `createThemeFromData` for options removed from `createTheme`.
+- Await theme-changing methods to know when the theme has been persisted
+  and to handle storage errors.
+- Rename themes that contain whitespace. Previously saved names with
+  spaces will fall back to `light`.
