@@ -1,6 +1,6 @@
 name: flutter_themed
 description: "Theme switching for Flutter apps. Supports light, dark, and custom themes with optional persistence."
-version: 2.0.0
+version: 3.0.0
 repository: https://github.com/RaulCatalinas/Flutter-Themed
 
 environment:
