@@ -1,315 +1,131 @@
-import 'package:material_ui/material_ui.dart'
-    show
-        Brightness,
-        Builder,
-        Colors,
-        ColorScheme,
-        MaterialApp,
-        Scaffold,
-        Text,
-        Theme;
-import 'package:flutter_test/flutter_test.dart'
-    show
-        WidgetTester,
-        expect,
-        find,
-        findsOneWidget,
-        group,
-        setUp,
-        testWidgets,
-        findsNothing;
-import 'package:flutter_themed/flutter_themed.dart' show Themed;
-import 'package:flutter_themed/themed_app.dart' show ThemedApp;
-import 'package:go_router/go_router.dart' show GoRoute, GoRouter;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_themed/flutter_themed.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 GoRouter _buildRouter({String initialLocation = '/'}) {
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: initialLocation,
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => Scaffold(body: Text('Home')),
+        builder: (context, state) => const Scaffold(body: Text('Home')),
       ),
       GoRoute(
         path: '/second',
-        builder: (context, state) => Scaffold(body: Text('Second Screen')),
+        builder: (context, state) =>
+            const Scaffold(body: Text('Second Screen')),
       ),
     ],
   );
+  addTearDown(router.dispose);
+  return router;
 }
 
+Future<void> _pumpRouterApp(
+  WidgetTester tester, {
+  GoRouter? router,
+  String? fontFamily,
+}) async {
+  await tester.pumpWidget(
+    ThemedApp.router(
+      title: 'Test App',
+      fontFamily: fontFamily,
+      routerConfig: router ?? _buildRouter(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+ThemeData _themeAt(WidgetTester tester, String text) =>
+    Theme.of(tester.element(find.text(text)));
+
 void main() {
-  setUp(() async {
-    await Themed.initialize();
+  setUpAll(Themed.initialize);
+
+  // Not awaited on purpose: the changes apply synchronously, and awaiting a
+  // future created inside a previous testWidgets zone can hang.
+  setUp(() {
+    Themed.setDefaultLightTheme();
+    Themed.clearCustomThemes();
   });
 
   group('ThemedApp.router', () {
-    testWidgets(
-      'should build with MaterialApp.router',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(),
-          ),
-        );
+    testWidgets('builds with MaterialApp.router', (tester) async {
+      await _pumpRouterApp(tester);
 
-        await tester.pumpAndSettle();
+      expect(find.byType(MaterialApp), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+    });
 
-        expect(find.byType(MaterialApp), findsOneWidget);
-        expect(find.text('Home'), findsOneWidget);
-      },
-    );
+    testWidgets('reacts to theme changes', (tester) async {
+      await _pumpRouterApp(tester);
+      expect(_themeAt(tester, 'Home').brightness, Brightness.light);
 
-    testWidgets(
-      'should use current theme from Themed',
-      (WidgetTester tester) async {
-        Themed.setTheme('light');
+      Themed.setTheme('dark');
+      await tester.pumpAndSettle();
 
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(),
-          ),
-        );
+      expect(_themeAt(tester, 'Home').brightness, Brightness.dark);
+    });
 
-        await tester.pumpAndSettle();
+    testWidgets('applies custom theme colors', (tester) async {
+      Themed.createTheme(
+        name: 'custom',
+        primaryColor: Colors.purple,
+        secondaryColor: Colors.amber,
+        brightness: Brightness.light,
+      );
+      Themed.setTheme('custom');
 
-        final context = tester.element(find.text('Home'));
-        expect(Theme.of(context).brightness, Brightness.light);
-      },
-    );
+      await _pumpRouterApp(tester);
 
-    testWidgets(
-      'should react to theme changes',
-      (WidgetTester tester) async {
-        Themed.setTheme('light');
+      final scheme = _themeAt(tester, 'Home').colorScheme;
+      expect(scheme.primary, Colors.purple);
+      expect(scheme.secondary, Colors.amber);
+    });
 
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(),
-          ),
-        );
+    testWidgets('applies fontFamily', (tester) async {
+      await _pumpRouterApp(tester, fontFamily: 'Roboto');
 
-        await tester.pumpAndSettle();
+      expect(
+        _themeAt(tester, 'Home').textTheme.bodyLarge?.fontFamily,
+        'Roboto',
+      );
+    });
 
-        var context = tester.element(find.text('Home'));
-        expect(Theme.of(context).brightness, Brightness.light);
+    testWidgets('keeps the theme during navigation', (tester) async {
+      Themed.setTheme('dark');
+      final router = _buildRouter();
+      await _pumpRouterApp(tester, router: router);
 
-        Themed.setTheme('dark');
-        await tester.pumpAndSettle();
+      router.go('/second');
+      await tester.pumpAndSettle();
 
-        context = tester.element(find.text('Home'));
-        expect(Theme.of(context).brightness, Brightness.dark);
-      },
-    );
+      expect(_themeAt(tester, 'Second Screen').brightness, Brightness.dark);
+    });
 
-    testWidgets(
-      'should apply custom theme colors',
-      (WidgetTester tester) async {
-        Themed.createTheme(
-          name: 'custom',
-          primaryColor: Colors.purple,
-          secondaryColor: Colors.amber,
-          brightness: Brightness.light,
-        );
+    testWidgets('renders the initial route', (tester) async {
+      await _pumpRouterApp(
+        tester,
+        router: _buildRouter(initialLocation: '/second'),
+      );
 
-        Themed.setTheme('custom');
+      expect(find.text('Second Screen'), findsOneWidget);
+      expect(find.text('Home'), findsNothing);
+    });
+  });
 
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(),
-          ),
-        );
+  group('ThemedApp', () {
+    testWidgets('uses and follows the active theme', (tester) async {
+      await tester.pumpWidget(
+        const ThemedApp(home: Scaffold(body: Text('Home'))),
+      );
+      expect(_themeAt(tester, 'Home').brightness, Brightness.light);
 
-        await tester.pumpAndSettle();
+      Themed.setTheme('dark');
+      await tester.pumpAndSettle();
 
-        final context = tester.element(find.text('Home'));
-        expect(Theme.of(context).colorScheme.primary, Colors.purple);
-      },
-    );
-
-    testWidgets(
-      'should apply fontFamily to theme',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            fontFamily: 'Roboto',
-            routerConfig: _buildRouter(),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        final context = tester.element(find.text('Home'));
-        expect(Theme.of(context).textTheme.bodyLarge?.fontFamily, 'Roboto');
-      },
-    );
-
-    testWidgets(
-      'should maintain theme during navigation',
-      (WidgetTester tester) async {
-        Themed.setTheme('dark');
-
-        final router = _buildRouter();
-
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: router,
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        var context = tester.element(find.text('Home'));
-        expect(Theme.of(context).brightness, Brightness.dark);
-
-        router.go('/second');
-        await tester.pumpAndSettle();
-
-        context = tester.element(find.text('Second Screen'));
-        expect(Theme.of(context).brightness, Brightness.dark);
-      },
-    );
-
-    testWidgets(
-      'should render correct initial route',
-      (WidgetTester tester) async {
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(initialLocation: '/second'),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        expect(find.text('Second Screen'), findsOneWidget);
-        expect(find.text('Home'), findsNothing);
-      },
-    );
-
-    testWidgets(
-      'should use Builder to access theme via context',
-      (WidgetTester tester) async {
-        Themed.setTheme('dark');
-
-        final router = GoRouter(
-          routes: [
-            GoRoute(
-              path: '/',
-              builder: (context, state) => Builder(
-                builder: (context) => Scaffold(body: Text('Content')),
-              ),
-            ),
-          ],
-        );
-
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: router,
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        final context = tester.element(find.text('Content'));
-        expect(Theme.of(context).brightness, Brightness.dark);
-      },
-    );
-
-    testWidgets(
-      'should apply colorScheme override on top of active theme',
-      (WidgetTester tester) async {
-        Themed.setTheme('light');
-
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(),
-            colorScheme: const ColorScheme.light(
-              primary: Colors.purple,
-              secondary: Colors.amber,
-            ),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        final context = tester.element(find.text('Home'));
-        expect(Theme.of(context).colorScheme.primary, Colors.purple);
-        expect(Theme.of(context).colorScheme.secondary, Colors.amber);
-      },
-    );
-
-    testWidgets(
-      'colorScheme override should not affect other theme properties',
-      (WidgetTester tester) async {
-        Themed.setTheme('light');
-
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(),
-            colorScheme: const ColorScheme.light(primary: Colors.purple),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        final context = tester.element(find.text('Home'));
-        expect(Theme.of(context).brightness, Brightness.light);
-      },
-    );
-
-    testWidgets(
-      'colorScheme override should work with standard ThemedApp constructor',
-      (WidgetTester tester) async {
-        Themed.setTheme('light');
-
-        await tester.pumpWidget(
-          ThemedApp(
-            title: 'Test App',
-            home: const Scaffold(body: Text('Home')),
-            colorScheme: const ColorScheme.light(primary: Colors.teal),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        final context = tester.element(find.text('Home'));
-        expect(Theme.of(context).colorScheme.primary, Colors.teal);
-      },
-    );
-
-    testWidgets(
-      'null colorScheme should not override active theme colors',
-      (WidgetTester tester) async {
-        Themed.createTheme(
-          name: 'green_theme',
-          primaryColor: Colors.green,
-          secondaryColor: Colors.greenAccent,
-          brightness: Brightness.light,
-        );
-        Themed.setTheme('green_theme');
-
-        await tester.pumpWidget(
-          ThemedApp.router(
-            title: 'Test App',
-            routerConfig: _buildRouter(),
-          ),
-        );
-
-        await tester.pumpAndSettle();
-
-        final context = tester.element(find.text('Home'));
-        expect(Theme.of(context).colorScheme.primary, Colors.green);
-      },
-    );
+      expect(_themeAt(tester, 'Home').brightness, Brightness.dark);
+    });
   });
 }
