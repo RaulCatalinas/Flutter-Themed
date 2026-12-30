@@ -107,6 +107,9 @@ class Themed {
 
   String _currentThemeName = 'light';
 
+  static String _lightTheme = 'light';
+  static String _darkTheme = 'dark';
+
   ThemeStorageAdapter? _storageAdapter;
 
   static final _brightnessObserver = _ThemeBrightnessObserver();
@@ -136,26 +139,39 @@ class Themed {
   ///
   /// Custom themes with [Brightness.dark] are not considered the built-in
   /// dark theme.
+  @Deprecated('Use isDarkBrightness instead. Will be removed in 4.0.0.')
   static bool get isDarkMode => _instance._currentThemeName == 'dark';
 
   /// Returns `true` if the built-in light theme is active.
   ///
   /// Custom themes with [Brightness.light] are not considered the built-in
   /// light theme.
+  @Deprecated('Use isLightBrightness instead. Will be removed in 4.0.0.')
   static bool get isLightMode => _instance._currentThemeName == 'light';
 
   /// Returns `true` if a custom theme is currently active.
-  static bool get isCustomTheme => !isLightMode && !isDarkMode;
+  static bool get isCustomTheme =>
+      !_isBuiltInThemeName(_instance._currentThemeName);
 
   /// Returns `true` if Themed is actively observing OS brightness changes.
   static bool get isFollowingOsTheme => _brightnessObserver.isObserving;
+
+  /// Returns `true` if the active theme has [Brightness.dark], whether it is
+  /// built-in or custom.
+  static bool get isDarkBrightness =>
+      currentTheme.brightness == Brightness.dark;
+
+  /// Returns `true` if the active theme has [Brightness.light], whether it is
+  /// built-in or custom.
+  static bool get isLightBrightness =>
+      currentTheme.brightness == Brightness.light;
 
   /// Returns `true` if the custom theme with the given [name] is active.
   ///
   /// Throws [ArgumentError] if [name] refers to a built-in theme.
   static bool isActiveCustomTheme(String name) {
     if (_isBuiltInThemeName(name)) {
-      throw ArgumentError('Use isDarkMode or isLightMode for built-in themes.');
+      throw ArgumentError('Use currentThemeName for built-in themes.');
     }
 
     return _instance._currentThemeName == name;
@@ -290,22 +306,28 @@ class Themed {
     await _persistTheme(name);
   }
 
-  /// Toggles between the built-in light and dark themes.
+  /// Toggles between the themes set with [setBrightnessThemes].
   ///
-  /// If a custom theme is active, switches to the built-in theme with
-  /// matching brightness.
-  static Future<void> toggleTheme() async {
-    if (isCustomTheme) {
-      final themeName = currentTheme.brightness == Brightness.dark
-          ? 'dark'
-          : 'light';
+  /// If no pair was set and a custom theme is active, switches to the
+  /// built-in theme with matching brightness.
+  static Future<void> toggleTheme() {
+    final brightness = currentTheme.brightness;
+    final hasDefaultPair = _lightTheme == 'light' && _darkTheme == 'dark';
 
-      await setTheme(themeName);
-      return;
+    if (hasDefaultPair && isCustomTheme) {
+      return setTheme(brightness == Brightness.dark ? 'dark' : 'light');
     }
 
-    await setTheme(isLightMode ? 'dark' : 'light');
+    return setTheme(
+      _themeNameFor(
+        brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+      ),
+    );
   }
+
+  static String _getOsThemeName() => _themeNameFor(
+    SchedulerBinding.instance.platformDispatcher.platformBrightness,
+  );
 
   /// Removes a custom theme.
   ///
@@ -357,14 +379,10 @@ class Themed {
   /// Switches to the built-in light theme.
   static Future<void> setDefaultLightTheme() => setTheme('light');
 
-  static String _getOsThemeName() {
-    final brightness =
-        SchedulerBinding.instance.platformDispatcher.platformBrightness;
-
-    return brightness == Brightness.dark ? 'dark' : 'light';
-  }
-
-  /// Switches to the built-in theme matching the current OS brightness.
+  /// Switches to the light or dark theme matching the current OS brightness.
+  ///
+  /// Uses the themes set with [setBrightnessThemes], or the built-in ones
+  /// by default.
   ///
   /// This is a one-shot operation. Use [followOsTheme] to react to
   /// subsequent OS brightness changes.
@@ -505,5 +523,30 @@ class Themed {
     _validateCustomThemeName(name);
 
     _instance._themes[name] = themeData;
+  }
+
+  /// Sets the themes used by [toggleTheme], [setOsTheme] and [followOsTheme].
+  static void setBrightnessThemes({
+    required String light,
+    required String dark,
+  }) {
+    if (_instance._themes[light]?.brightness != Brightness.light ||
+        _instance._themes[dark]?.brightness != Brightness.dark) {
+      throw ArgumentError(
+        'Both themes must be registered with the matching brightness.',
+      );
+    }
+
+    _lightTheme = light;
+    _darkTheme = dark;
+  }
+
+  static String _themeNameFor(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final name = isDark ? _darkTheme : _lightTheme;
+
+    if (hasTheme(name)) return name;
+
+    return isDark ? 'dark' : 'light';
   }
 }
