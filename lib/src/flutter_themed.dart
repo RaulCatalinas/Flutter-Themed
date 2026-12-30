@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart'
         Brightness,
         CardThemeData,
         Color,
+        Colors,
         ColorScheme,
         ElevatedButton,
         ElevatedButtonThemeData,
@@ -198,6 +199,11 @@ class Themed {
       );
     }
   }
+
+  static Color _onColor(Color color) =>
+      ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+      ? Colors.white
+      : Colors.black;
 
   /// Initializes Themed with optional persistent storage.
   ///
@@ -443,7 +449,9 @@ class Themed {
         seedColor: primaryColor,
         brightness: brightness,
         primary: primaryColor,
+        onPrimary: _onColor(primaryColor),
         secondary: secondaryColor,
+        onSecondary: _onColor(secondaryColor),
         surface: surfaceColor,
       ),
       scaffoldBackgroundColor: scaffoldBackgroundColor,
